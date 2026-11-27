@@ -1,0 +1,1416 @@
+// Capa de datos de GestiNOVA — Desarrollo Institucional.
+// Todas las consultas pasan por RLS en Supabase: lo que el usuario no tiene
+// permitido simplemente no se devuelve o se rechaza en el servidor.
+import { supabase } from './supabase';
+import type { Notificacion, Profile, Proceso, UserRole } from '@/types/types';
+
+// ============================================
+// UTILIDADES
+// ============================================
+
+/**
+ * Mes y año de una fecha 'AAAA-MM-DD' leyendo el texto, sin `new Date()`.
+ * `new Date('2027-03-01')` se interpreta en UTC y en Colombia (UTC-5) cae en
+ * febrero: ese era el error del sistema anterior. La base de datos además los
+ * recalcula siempre desde `fecha_avance`.
+ */
+export const periodoDeFecha = (fecha: string): { mes: number; año: number } => {
+  const [año, mes] = fecha.split('-').map(Number);
+  return { mes, año };
+};
+
+export interface PerfilBasico {
+  id: string;
+  nombre_completo: string;
+  email: string;
+  cargo: string | null;
+  avatar_url: string | null;
+}
+
+/** Perfiles básicos indexados por id (una sola consulta). */
+export const getPerfilesBasicos = async (ids: string[]): Promise<Record<string, PerfilBasico>> => {
+  const unicos = Array.from(new Set(ids.filter(Boolean)));
+  if (unicos.length === 0) return {};
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, nombre_completo, email, cargo, avatar_url')
+    .in('id', unicos);
+  if (error) throw error;
+  const mapa: Record<string, PerfilBasico> = {};
+  (data || []).forEach((p: PerfilBasico) => { mapa[p.id] = p; });
+  return mapa;
+};
+
+// ============================================
+// PERFILES Y USUARIOS
+// ============================================
+
+/** Todos los perfiles con su proceso (usuarios activos e inactivos). */
+export const getAllProfiles = async (): Promise<Profile[]> => {
+  const { data, error } = await supabase
+    .from('perfiles_detalle')
+    .select('*')
+    .order('nombre_completo');
+  if (error) throw error;
+  return (data || []) as Profile[];
+};
+
+/** Perfiles activos (para elegir responsables de tareas). */
+export const getActiveProfiles = async (): Promise<Profile[]> => {
+  const { data, error } = await supabase
+    .from('perfiles_detalle')
+    .select('*')
+    .eq('activo', true)
+    .order('nombre_completo');
+  if (error) throw error;
+  return (data || []) as Profile[];
+};
+
+/** El propio usuario: nombre, cargo y foto. */
+export const updateMiPerfil = async (
+  userId: string,
+  cambios: { nombre_completo?: string; cargo?: string | null; avatar_url?: string | null },
+) => {
+  const { error } = await supabase.from('profiles').update(cambios).eq('id', userId);
+  if (error) throw error;
+};
+
+/** Rector / Admin General: rol, estado, proceso, cargo, nombre. */
+export const updateUsuarioAdmin = async (
+  userId: string,
+  cambios: {
+    nombre_completo?: string;
+    cargo?: string | null;
+    proceso_id?: string | null;
+    role?: UserRole;
+    activo?: boolean;
+  },
+) => {
+  const { error } = await supabase.from('profiles').update(cambios).eq('id', userId);
+  if (error) throw error;
+};
+
+/** Elimina la cuenta (Edge Function con service_role). */
+export const deleteUsuario = async (userId: string) => {
+  const { data, error } = await supabase.functions.invoke('delete-user', { body: { userId } });
+  if (error) throw error;
+  if (data?.error) throw new Error(data.error);
+};
+
+/** Restablece el doble factor de un usuario (Edge Function). */
+export const resetMfaUsuario = async (userId: string) => {
+  const { data, error } = await supabase.functions.invoke('reset-user-mfa', { body: { userId } });
+  if (error) throw error;
+  if (data?.error) throw new Error(data.error);
+};
+
+// ============================================
+// ESTRUCTURA ORGANIZACIONAL (procesos)
+// ============================================
+
+export const getProcesosCatalogo = async (soloActivos = true): Promise<Proceso[]> => {
+  let query = supabase.from('procesos').select('*').order('orden').order('nombre');
+  if (soloActivos) query = query.eq('activo', true);
+  const { data, error } = await query;
+  if (error) throw error;
+  return (data || []) as Proceso[];
+};
+
+export const createProceso = async (p: Omit<Proceso, 'id' | 'created_at'>) => {
+  const { error } = await supabase.from('procesos').insert(p);
+  if (error) throw error;
+};
+
+export const updateProceso = async (id: string, p: Partial<Omit<Proceso, 'id' | 'created_at'>>) => {
+  const { error } = await supabase.from('procesos').update(p).eq('id', id);
+  if (error) throw error;
+};
+
+export const deleteProceso = async (id: string) => {
+  const { error } = await supabase.from('procesos').delete().eq('id', id);
+  if (error) throw error;
+};
+
+// ============================================
+// MAPA DE PROCESOS
+// ============================================
+
+const EJES_ORDEN = ['Estratégico', 'Misional', 'Apoyo'];
+
+export const getEjes = async (): Promise<string[]> => {
+  const procesos = await getProcesosCatalogo();
+  const ejes = new Set(procesos.map(p => p.eje));
+  return EJES_ORDEN.filter(e => ejes.has(e));
+};
+
+export const getMacroprocesos = async (eje?: string): Promise<string[]> => {
+  const procesos = await getProcesosCatalogo();
+  return Array.from(new Set(procesos.filter(p => !eje || p.eje === eje).map(p => p.macroproceso)));
+};
+
+export const getProcesos = async (eje?: string, macroproceso?: string): Promise<string[]> => {
+  const procesos = await getProcesosCatalogo();
+  return procesos
+    .filter(p => (!eje || p.eje === eje) && (!macroproceso || p.macroproceso === macroproceso))
+    .map(p => p.nombre);
+};
+
+export const getUsersByProceso = async (proceso: string): Promise<Profile[]> => {
+  const { data, error } = await supabase
+    .from('perfiles_detalle')
+    .select('*')
+    .eq('proceso', proceso)
+    .eq('activo', true)
+    .order('nombre_completo');
+  if (error) throw error;
+  return (data || []) as Profile[];
+};
+
+// ============================================
+// NOTIFICACIONES (solo dentro de la app)
+// ============================================
+
+export const getNotificaciones = async (limite = 30): Promise<Notificacion[]> => {
+  const { data, error } = await supabase
+    .from('notificaciones')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(limite);
+  if (error) throw error;
+  return (data || []) as Notificacion[];
+};
+
+export const marcarNotificacionLeida = async (id: string) => {
+  const { error } = await supabase.from('notificaciones').update({ leida: true }).eq('id', id);
+  if (error) throw error;
+};
+
+export const marcarTodasLeidas = async (userId: string) => {
+  const { error } = await supabase
+    .from('notificaciones')
+    .update({ leida: true })
+    .eq('user_id', userId)
+    .eq('leida', false);
+  if (error) throw error;
+};
+
+export const eliminarNotificacion = async (id: string) => {
+  const { error } = await supabase.from('notificaciones').delete().eq('id', id);
+  if (error) throw error;
+};
+
+// ============================================
+// MIS TAREAS
+// ============================================
+
+/** Tareas en las que el usuario es responsable, con su ruta en el plan. */
+export const getMisTareas = async (userId: string) => {
+  const { data, error } = await supabase
+    .from('tareas_planeacion')
+    .select(`
+      *,
+      actividad:actividades_planeacion (
+        id, descripcion, meta,
+        estrategia:estrategias_planeacion (
+          id, nombre,
+          proyecto:proyectos_planeacion (
+            id, nombre,
+            periodo:periodos_planeacion ( id, proceso, año )
+          )
+        )
+      )
+    `)
+    .contains('responsables_ids', [userId])
+    .order('fecha_fin', { ascending: true });
+  if (error) throw error;
+  // El tipado automático de supabase-js no interpreta bien la consulta anidada.
+  return (data || []) as unknown as Array<{ id: string; descripcion: string; fecha_inicio: string; fecha_fin: string; actividad: any }>;
+};
+
+// ============================================
+// PLANEACIÓN - MÓDULO DESARROLLO INSTITUCIONAL
+// ============================================
+
+// Periodos de Planeación
+export const getPeriodosPlaneacion = async (proceso?: string) => {
+  let query = supabase
+    .from('periodos_planeacion')
+    .select('*')
+    .order('año', { ascending: false });
+
+  if (proceso) {
+    query = query.eq('proceso', proceso);
+  }
+
+  const { data, error } = await query;
+  if (error) throw error;
+  return Array.isArray(data) ? data : [];
+};
+
+export const createPeriodoPlaneacion = async (procesoId: string, año: number) => {
+  // `proceso` (nombre) y `created_by` los completa la base de datos.
+  const { data, error } = await supabase
+    .from('periodos_planeacion')
+    .insert({ proceso_id: procesoId, año })
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+};
+
+export const deletePeriodoPlaneacion = async (id: string) => {
+  const { error } = await supabase
+    .from('periodos_planeacion')
+    .delete()
+    .eq('id', id);
+
+  if (error) throw error;
+};
+
+// Proyectos de Planeación
+export const getProyectosByPeriodo = async (periodoId: string) => {
+  const { data, error } = await supabase
+    .from('proyectos_planeacion')
+    .select('*')
+    .eq('periodo_id', periodoId)
+    .order('created_at', { ascending: true });
+
+  if (error) throw error;
+  return Array.isArray(data) ? data : [];
+};
+
+export const createProyecto = async (periodoId: string, nombre: string, ponderacion: number) => {
+  const { data, error } = await supabase
+    .from('proyectos_planeacion')
+    .insert({
+      periodo_id: periodoId,
+      nombre,
+      ponderacion,
+    })
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+};
+
+export const updateProyecto = async (id: string, nombre: string, ponderacion: number) => {
+  const { data, error } = await supabase
+    .from('proyectos_planeacion')
+    .update({ nombre, ponderacion })
+    .eq('id', id)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+};
+
+export const deleteProyecto = async (id: string) => {
+  const { error } = await supabase
+    .from('proyectos_planeacion')
+    .delete()
+    .eq('id', id);
+
+  if (error) throw error;
+};
+
+// Estrategias de Planeación
+export const getEstrategiasByProyecto = async (proyectoId: string) => {
+  const { data, error } = await supabase
+    .from('estrategias_planeacion')
+    .select('*')
+    .eq('proyecto_id', proyectoId)
+    .order('created_at', { ascending: true });
+
+  if (error) throw error;
+  return Array.isArray(data) ? data : [];
+};
+
+export const createEstrategia = async (
+  proyectoId: string,
+  nombre: string,
+  ponderacion: number,
+  resultadoEsperado: string
+) => {
+  const { data, error } = await supabase
+    .from('estrategias_planeacion')
+    .insert({
+      proyecto_id: proyectoId,
+      nombre,
+      ponderacion,
+      resultado_esperado: resultadoEsperado,
+    })
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+};
+
+export const updateEstrategia = async (
+  id: string,
+  nombre: string,
+  ponderacion: number,
+  resultadoEsperado: string
+) => {
+  const { data, error } = await supabase
+    .from('estrategias_planeacion')
+    .update({
+      nombre,
+      ponderacion,
+      resultado_esperado: resultadoEsperado,
+    })
+    .eq('id', id)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+};
+
+export const deleteEstrategia = async (id: string) => {
+  const { error } = await supabase
+    .from('estrategias_planeacion')
+    .delete()
+    .eq('id', id);
+
+  if (error) throw error;
+};
+
+// Actividades de Planeación
+export const getActividadesByEstrategia = async (estrategiaId: string) => {
+  const { data, error } = await supabase
+    .from('actividades_planeacion')
+    .select('*')
+    .eq('estrategia_id', estrategiaId)
+    .order('created_at', { ascending: true });
+
+  if (error) throw error;
+  
+  // Get tareas for each actividad
+  if (data) {
+    const actividadesWithTareas = await Promise.all(
+      data.map(async (actividad: any) => {
+        const tareas = await getTareasByActividad(actividad.id);
+        return { ...actividad, tareas };
+      })
+    );
+    return actividadesWithTareas;
+  }
+  
+  return data || [];
+};
+
+export const createActividad = async (
+  estrategiaId: string,
+  descripcion: string,
+  meta: string,
+  ponderacion: number
+) => {
+  const insertData = {
+    estrategia_id: estrategiaId,
+    descripcion,
+    meta,
+    ponderacion,
+  };
+  
+  const { data, error } = await supabase
+    .from('actividades_planeacion')
+    .insert(insertData)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+};
+
+export const updateActividad = async (
+  id: string,
+  descripcion: string,
+  meta: string,
+  ponderacion: number
+) => {
+  const updateData = {
+    descripcion,
+    meta,
+    ponderacion,
+  };
+  
+  const { data, error } = await supabase
+    .from('actividades_planeacion')
+    .update(updateData)
+    .eq('id', id)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+};
+
+// Helper para parsear fecha en formato YYYY-MM-DD a Date en zona horaria local
+// Evita el problema de que new Date("2026-02-01") se interprete como UTC
+const parseDateLocal = (dateString: string): Date => {
+  const [year, month, day] = dateString.split('-').map(Number);
+  return new Date(year, month - 1, day);
+};
+
+// Helper para calcular el periodo de cumplimiento de una actividad
+// basado en las fechas de inicio y fin de sus tareas
+export const getPeriodoCumplimientoActividad = (
+  tareas: { fecha_inicio: string; fecha_fin: string }[]
+): { inicio: Date; fin: Date } | null => {
+  if (!tareas || tareas.length === 0) return null;
+  
+  const inicios = tareas.map(t => parseDateLocal(t.fecha_inicio).getTime());
+  const fines = tareas.map(t => parseDateLocal(t.fecha_fin).getTime());
+  
+  return {
+    inicio: new Date(Math.min(...inicios)),
+    fin: new Date(Math.max(...fines)),
+  };
+};
+
+export const deleteActividad = async (id: string) => {
+  const { error } = await supabase
+    .from('actividades_planeacion')
+    .delete()
+    .eq('id', id);
+
+  if (error) throw error;
+};
+
+// Obtener planeación completa por proceso
+export const getPlanningByProceso = async (proceso: string) => {
+  // Get all periods for the process
+  const { data: periodos, error: periodosError } = await supabase
+    .from('periodos_planeacion')
+    .select('*')
+    .eq('proceso', proceso)
+    .order('año', { ascending: false });
+
+  if (periodosError) throw periodosError;
+  
+  if (!periodos || periodos.length === 0) {
+    return [];
+  }
+
+  // Get planning data for each period
+  const planningData = await Promise.all(
+    periodos.map(async (periodo: any) => {
+      const { data: proyectos } = await supabase
+        .from('proyectos_planeacion')
+        .select('*')
+        .eq('periodo_id', periodo.id)
+        .order('created_at', { ascending: true });
+
+      const proyectosWithData = await Promise.all(
+        (proyectos || []).map(async (proyecto: any) => {
+          const { data: estrategias } = await supabase
+            .from('estrategias_planeacion')
+            .select('*')
+            .eq('proyecto_id', proyecto.id)
+            .order('created_at', { ascending: true });
+
+          const estrategiasWithData = await Promise.all(
+            (estrategias || []).map(async (estrategia: any) => {
+              const actividades = await getActividadesByEstrategia(estrategia.id);
+              return { ...estrategia, actividades };
+            })
+          );
+
+          return { ...proyecto, estrategias: estrategiasWithData };
+        })
+      );
+
+      return { ...periodo, proyectos: proyectosWithData };
+    })
+  );
+
+  return planningData;
+};
+
+// ============================================
+// SEGUIMIENTO DE ACTIVIDADES
+// ============================================
+
+// Crear tarea de seguimiento
+// `mes` y `año` los deriva la base de datos de `fecha_avance` (trigger), así
+// que lo que envíe el navegador nunca desplaza el avance al mes equivocado.
+export const createSeguimientoTarea = async (data: {
+  tarea_id: string;
+  mes?: number;
+  año?: number;
+  fecha_avance: string;
+  descripcion_avance: string;
+  medicion_avance: number;
+  soporte_avance?: string;
+  alertas?: string;
+  revision_direccion?: string;
+}) => {
+  const { data: result, error } = await supabase
+    .from('seguimiento_tareas')
+    .insert([{ ...data, ...periodoDeFecha(data.fecha_avance) }])
+    .select()
+    .single();
+
+  if (error) throw error;
+  return result;
+};
+
+// Obtener tareas de seguimiento por tarea de planeación
+export const getSeguimientoByTarea = async (tareaId: string, año: number) => {
+  const { data, error } = await supabase
+    .from('seguimiento_tareas')
+    .select('*')
+    .eq('tarea_id', tareaId)
+    .eq('año', año)
+    .order('mes', { ascending: true })
+    .order('fecha_avance', { ascending: true });
+
+  if (error) throw error;
+  return Array.isArray(data) ? data : [];
+};
+
+// Obtener tareas de seguimiento por actividad (para mantener compatibilidad)
+export const getSeguimientoByActividad = async (actividadId: string, año: number) => {
+  // Obtener todas las tareas de la actividad
+  const { data: tareas, error: tareasError } = await supabase
+    .from('tareas_planeacion')
+    .select('id')
+    .eq('actividad_id', actividadId);
+
+  if (tareasError) throw tareasError;
+  
+  if (!tareas || tareas.length === 0) return [];
+
+  const tareaIds = tareas.map(t => t.id);
+
+  const { data, error } = await supabase
+    .from('seguimiento_tareas')
+    .select('*')
+    .in('tarea_id', tareaIds)
+    .eq('año', año)
+    .order('mes', { ascending: true })
+    .order('fecha_avance', { ascending: true });
+
+  if (error) throw error;
+  return Array.isArray(data) ? data : [];
+};
+
+// Obtener tareas de seguimiento por mes
+export const getSeguimientoByMes = async (tareaId: string, mes: number, año: number) => {
+  const { data, error } = await supabase
+    .from('seguimiento_tareas')
+    .select('*')
+    .eq('tarea_id', tareaId)
+    .eq('mes', mes)
+    .eq('año', año)
+    .order('fecha_avance', { ascending: true });
+
+  if (error) throw error;
+  return Array.isArray(data) ? data : [];
+};
+
+// Actualizar tarea de seguimiento
+export const updateSeguimientoTarea = async (id: string, data: Partial<{
+  mes: number;
+  fecha_avance: string;
+  descripcion_avance: string;
+  medicion_avance: number;
+  soporte_avance: string;
+  alertas: string;
+  revision_direccion: string;
+}>) => {
+  const { data: result, error } = await supabase
+    .from('seguimiento_tareas')
+    .update(data.fecha_avance ? { ...data, ...periodoDeFecha(data.fecha_avance) } : data)
+    .eq('id', id)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return result;
+};
+
+// Eliminar tarea de seguimiento
+export const deleteSeguimientoTarea = async (id: string) => {
+  const { error } = await supabase
+    .from('seguimiento_tareas')
+    .delete()
+    .eq('id', id);
+
+  if (error) throw error;
+};
+
+// Obtener tarea por ID con responsables
+export const getTareaById = async (tareaId: string) => {
+  const { data: tarea, error } = await supabase
+    .from('tareas_planeacion')
+    .select('*')
+    .eq('id', tareaId)
+    .single();
+
+  if (error) throw error;
+  
+  const mapa = await getPerfilesBasicos(tarea?.responsables_ids || []);
+  tarea.responsables = (tarea?.responsables_ids || []).map((id: string) => mapa[id]).filter(Boolean);
+  
+  return tarea;
+};
+
+// Obtener periodo por ID
+export const getPeriodoById = async (periodoId: string) => {
+  const { data, error } = await supabase
+    .from('periodos_planeacion')
+    .select('*')
+    .eq('id', periodoId)
+    .single();
+
+  if (error) throw error;
+  return data;
+};
+
+
+// Calcular ejecución total de una actividad (suma de todas sus tareas)
+export const calcularEjecucionActividad = async (actividadId: string, año: number): Promise<number> => {
+  const { data, error } = await supabase.rpc('calcular_ejecucion_actividad', {
+    p_actividad_id: actividadId,
+    p_año: año
+  });
+
+  if (error) throw error;
+  return Number(data) || 0;
+};
+
+// Calcular ejecución total de una tarea
+export const calcularEjecucionTarea = async (tareaId: string, año: number): Promise<number> => {
+  const { data, error } = await supabase.rpc('calcular_ejecucion_tarea', {
+    p_tarea_id: tareaId,
+    p_año: año
+  });
+
+  if (error) throw error;
+  return Number(data) || 0;
+};
+
+// Calcular ejecución de estrategia (promedio ponderado de actividades)
+export const calcularEjecucionEstrategia = async (estrategiaId: string, año: number): Promise<number> => {
+  const { data, error } = await supabase.rpc('calcular_ejecucion_estrategia', {
+    p_estrategia_id: estrategiaId,
+    p_año: año
+  });
+
+  if (error) throw error;
+  return Number(data) || 0;
+};
+
+// Calcular ejecución de proyecto (promedio ponderado de estrategias)
+export const calcularEjecucionProyecto = async (proyectoId: string, año: number): Promise<number> => {
+  const { data, error } = await supabase.rpc('calcular_ejecucion_proyecto', {
+    p_proyecto_id: proyectoId,
+    p_año: año
+  });
+
+  if (error) throw error;
+  return Number(data) || 0;
+};
+
+// Calcular ejecución de proceso (promedio ponderado de proyectos)
+export const calcularEjecucionProceso = async (periodoId: string, año: number): Promise<number> => {
+  const { data, error } = await supabase.rpc('calcular_ejecucion_proceso', {
+    p_periodo_id: periodoId,
+    p_año: año
+  });
+
+  if (error) throw error;
+  return Number(data) || 0;
+};
+
+// Calcular total mensual de una tarea específica
+export const calcularTotalMensualTarea = async (tareaId: string, mes: number, año: number): Promise<number> => {
+  const { data, error } = await supabase.rpc('calcular_total_mensual_tarea', {
+    p_tarea_id: tareaId,
+    p_mes: mes,
+    p_año: año
+  });
+
+  if (error) throw error;
+  return Number(data) || 0;
+};
+
+// Calcular total mensual de una actividad (suma de todas sus tareas)
+export const calcularTotalMensual = async (actividadId: string, mes: number, año: number): Promise<number> => {
+  const { data, error } = await supabase.rpc('calcular_total_mensual', {
+    p_actividad_id: actividadId,
+    p_mes: mes,
+    p_año: año
+  });
+
+  if (error) throw error;
+  return Number(data) || 0;
+};
+
+// Bloquear/Desbloquear un avance (solo Rector / Admin General)
+export const toggleBloqueoSeguimiento = async (seguimientoId: string, bloqueado: boolean) => {
+  const { error } = await supabase.rpc('toggle_bloqueo_seguimiento', {
+    p_seguimiento_id: seguimientoId,
+    p_bloqueado: bloqueado,
+  });
+  if (error) throw error;
+};
+
+
+// ============================================
+
+export const getTareasByActividad = async (actividadId: string, año?: number) => {
+  const { data, error } = await supabase
+    .from('tareas_planeacion')
+    .select('*')
+    .eq('actividad_id', actividadId)
+    .order('fecha_inicio', { ascending: true });
+
+  if (error) throw error;
+  const tareas = Array.isArray(data) ? data : [];
+
+  // Responsables en una sola consulta (antes era una consulta por tarea)
+  const responsablesMap = await getPerfilesBasicos(tareas.flatMap((t: any) => t.responsables_ids || []));
+
+  return Promise.all(
+    tareas.map(async (tarea: any) => {
+      const responsables = (tarea.responsables_ids || [])
+        .map((id: string) => responsablesMap[id])
+        .filter(Boolean);
+      // Ejecución del año del plan (antes se usaba el año actual del navegador,
+      // por lo que un plan 2027 consultado en 2026 mostraba 0 %).
+      const añoTarea = año ?? Number(String(tarea.fecha_inicio).slice(0, 4));
+      const ejecucion = await calcularEjecucionTarea(tarea.id, añoTarea);
+      return { ...tarea, responsables, ejecucion };
+    })
+  );
+};
+
+export const toggleTareaBloqueo = async (id: string, bloqueada: boolean) => {
+  const { error } = await supabase.rpc('toggle_bloqueo_tarea', { p_tarea_id: id, p_bloqueada: bloqueada });
+  if (error) throw error;
+};
+
+export const createTarea = async (
+  actividadId: string,
+  descripcion: string,
+  objetivo: string,
+  meta: string,
+  responsablesIds: string[],
+  recursos: string,
+  fechaInicio: string,
+  fechaFin: string
+) => {
+  const { data, error } = await supabase
+    .from('tareas_planeacion')
+    .insert({
+      actividad_id: actividadId,
+      descripcion,
+      objetivo,
+      meta,
+      responsables_ids: responsablesIds,
+      recursos,
+      fecha_inicio: fechaInicio,
+      fecha_fin: fechaFin,
+    })
+    .select()
+    .single();
+
+  if (error) throw error;
+  
+  const mapa = await getPerfilesBasicos(data?.responsables_ids || []);
+  return { ...data, responsables: (data?.responsables_ids || []).map((id: string) => mapa[id]).filter(Boolean) };
+};
+
+export const updateTarea = async (
+  id: string,
+  descripcion: string,
+  objetivo: string,
+  meta: string,
+  responsablesIds: string[],
+  recursos: string,
+  fechaInicio: string,
+  fechaFin: string
+) => {
+  const { data, error } = await supabase
+    .from('tareas_planeacion')
+    .update({
+      descripcion,
+      objetivo,
+      meta,
+      responsables_ids: responsablesIds,
+      recursos,
+      fecha_inicio: fechaInicio,
+      fecha_fin: fechaFin,
+    })
+    .eq('id', id)
+    .select()
+    .single();
+
+  if (error) throw error;
+  
+  const mapa = await getPerfilesBasicos(data?.responsables_ids || []);
+  return { ...data, responsables: (data?.responsables_ids || []).map((id: string) => mapa[id]).filter(Boolean) };
+};
+
+export const deleteTarea = async (id: string) => {
+  const { error } = await supabase
+    .from('tareas_planeacion')
+    .delete()
+    .eq('id', id);
+
+  if (error) throw error;
+};
+
+// ============= BLOQUEO DE PLANEACIÓN (RECTOR) =============
+export const toggleBloqueoProyecto = async (proyectoId: string, bloqueada: boolean) => {
+  const { error } = await supabase.rpc('toggle_bloqueo_proyecto', {
+    p_proyecto_id: proyectoId,
+    p_bloqueada: bloqueada
+  });
+
+  if (error) throw error;
+};
+
+export const toggleBloqueoEstrategia = async (estrategiaId: string, bloqueada: boolean) => {
+  const { error } = await supabase.rpc('toggle_bloqueo_estrategia', {
+    p_estrategia_id: estrategiaId,
+    p_bloqueada: bloqueada
+  });
+
+  if (error) throw error;
+};
+
+export const toggleBloqueoActividad = async (actividadId: string, bloqueada: boolean) => {
+  const { error } = await supabase.rpc('toggle_bloqueo_actividad', {
+    p_actividad_id: actividadId,
+    p_bloqueada: bloqueada
+  });
+
+  if (error) throw error;
+};
+
+
+// ============================================
+// REPORTES - DESARROLLO INSTITUCIONAL
+// ============================================
+
+export interface ProcesoEjecucionReporte {
+  proceso_nombre: string;
+  eje: string;
+  macroproceso: string;
+  porcentaje_ejecucion: number;
+  porcentaje_proyectado: number;
+}
+
+export interface ProyectoEjecucion {
+  proyecto_id: string;
+  proyecto_nombre: string;
+  ponderacion: number;
+  porcentaje_ejecucion: number;
+  porcentaje_proyectado: number;
+}
+
+// Obtener reporte de ejecución de procesos por año y mes
+export const getProcesoEjecucionReporte = async (año: number, mes: number = 12): Promise<ProcesoEjecucionReporte[]> => {
+  const { data, error } = await supabase
+    .rpc('get_proceso_ejecucion_reporte', { p_año: año, p_mes: mes });
+
+  if (error) {
+    console.error('Error al obtener reporte de ejecución:', error);
+    throw error;
+  }
+  
+  return Array.isArray(data) ? data : [];
+};
+
+// Obtener proyectos de un proceso específico con su porcentaje de ejecución
+export const getProyectosByProceso = async (procesoNombre: string, año: number, mes: number = 12): Promise<ProyectoEjecucion[]> => {
+  const { data, error } = await supabase
+    .rpc('get_proyectos_by_proceso', { p_proceso_nombre: procesoNombre, p_año: año, p_mes: mes });
+
+  if (error) {
+    console.error('Error al obtener proyectos del proceso:', error);
+    throw error;
+  }
+  
+  return Array.isArray(data) ? data : [];
+};
+
+export interface EstrategiaEjecucionReporte {
+  estrategia_id: string;
+  estrategia_nombre: string;
+  ponderacion: number;
+  resultado_esperado: string;
+  porcentaje_ejecucion: number;
+  porcentaje_proyectado: number;
+}
+
+// Obtener estrategias de un proyecto con su porcentaje de ejecución y proyectado para reporte
+export const getEstrategiasByProyectoReporte = async (
+  proyectoId: string,
+  año: number,
+  mes: number = 12
+): Promise<EstrategiaEjecucionReporte[]> => {
+  const { data, error } = await supabase
+    .rpc('get_estrategias_by_proyecto_reporte', {
+      p_proyecto_id: proyectoId,
+      p_año: año,
+      p_mes: mes,
+    });
+
+  if (error) {
+    console.error('Error al obtener estrategias del proyecto:', error);
+    throw error;
+  }
+
+  return (Array.isArray(data) ? data : []).map((item: any) => ({
+    estrategia_id: item.estrategia_id,
+    estrategia_nombre: item.estrategia_nombre,
+    ponderacion: Number(item.ponderacion) || 0,
+    resultado_esperado: item.resultado_esperado || '',
+    porcentaje_ejecucion: Number(item.porcentaje_ejecucion) || 0,
+    porcentaje_proyectado: Number(item.porcentaje_proyectado) || 0,
+  }));
+};
+
+// ============================================
+// EXPORTACIÓN EXCEL COMPLETA
+// Obtiene la jerarquía completa: proceso → proyecto → estrategia → actividad → tarea → seguimiento
+// ============================================
+export interface FilaReporteExcel {
+  eje: string;
+  macroproceso: string;
+  proceso: string;
+  proyecto: string;
+  ponderacion_proyecto: number;
+  porcentaje_ejecucion_proyecto: number;
+  porcentaje_proyectado_proyecto: number;
+  estrategia: string;
+  ponderacion_estrategia: number;
+  resultado_esperado_estrategia: string;
+  actividad: string;
+  meta_actividad: string;
+  ponderacion_actividad: number;
+  tarea: string;
+  objetivo_tarea: string;
+  meta_tarea: string;
+  responsables: string;
+  recursos: string;
+  fecha_inicio_tarea: string;
+  fecha_fin_tarea: string;
+  porcentaje_ejecucion_tarea: number;
+  mes_seguimiento: string;
+  fecha_avance: string;
+  descripcion_avance: string;
+  medicion_avance: number;
+  alertas: string;
+  revision_direccion: string;
+}
+
+export const getReporteCompletoParaExcel = async (
+  procesosReporte: ProcesoEjecucionReporte[],
+  año: number,
+  mes: number = 12
+): Promise<FilaReporteExcel[]> => {
+  const filas: FilaReporteExcel[] = [];
+
+  const MESES = [
+    'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+    'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
+  ];
+
+  // 1. Cargar todos los periodos del año de una sola vez
+  const { data: periodos, error: periErr } = await supabase
+    .from('periodos_planeacion')
+    .select('id, proceso, año')
+    .eq('año', año);
+  if (periErr) throw periErr;
+
+  // 2. Cargar todos los proyectos vinculados a esos periodos
+  const periodoIds = (periodos || []).map((p: any) => p.id);
+  if (periodoIds.length === 0) return filas;
+
+  const { data: proyectos, error: proyErr } = await supabase
+    .from('proyectos_planeacion')
+    .select('id, periodo_id, nombre, ponderacion')
+    .in('periodo_id', periodoIds)
+    .order('created_at', { ascending: true });
+  if (proyErr) throw proyErr;
+
+  const proyectoIds = (proyectos || []).map((p: any) => p.id);
+  if (proyectoIds.length === 0) return filas;
+
+  // 3. Cargar ejecución de proyectos vía RPC (usa la misma lógica del reporte de procesos)
+  const ejecucionesPorProyecto: Record<string, { ejecucion: number; proyectado: number }> = {};
+  await Promise.all(
+    (proyectos || []).map(async (proyecto: any) => {
+      try {
+        const { data: ejData } = await supabase.rpc('calcular_ejecucion_proyecto', {
+          p_proyecto_id: proyecto.id,
+          p_año: año,
+          p_mes: mes,
+        });
+        ejecucionesPorProyecto[proyecto.id] = { ejecucion: ejData || 0, proyectado: 0 };
+      } catch {
+        ejecucionesPorProyecto[proyecto.id] = { ejecucion: 0, proyectado: 0 };
+      }
+    })
+  );
+
+  // 4. Cargar estrategias
+  const { data: estrategias, error: estErr } = await supabase
+    .from('estrategias_planeacion')
+    .select('id, proyecto_id, nombre, ponderacion, resultado_esperado')
+    .in('proyecto_id', proyectoIds)
+    .order('created_at', { ascending: true });
+  if (estErr) throw estErr;
+
+  const estrategiaIds = (estrategias || []).map((e: any) => e.id);
+  if (estrategiaIds.length === 0) return filas;
+
+  // 5. Cargar actividades
+  const { data: actividades, error: actErr } = await supabase
+    .from('actividades_planeacion')
+    .select('id, estrategia_id, descripcion, meta, ponderacion')
+    .in('estrategia_id', estrategiaIds)
+    .order('created_at', { ascending: true });
+  if (actErr) throw actErr;
+
+  const actividadIds = (actividades || []).map((a: any) => a.id);
+  if (actividadIds.length === 0) return filas;
+
+  // 6. Cargar tareas
+  const { data: tareas, error: tarErr } = await supabase
+    .from('tareas_planeacion')
+    .select('id, actividad_id, descripcion, objetivo, meta, responsables_ids, recursos, fecha_inicio, fecha_fin')
+    .in('actividad_id', actividadIds)
+    .order('fecha_inicio', { ascending: true });
+  if (tarErr) throw tarErr;
+
+  const tareaIds = (tareas || []).map((t: any) => t.id);
+
+  // 7. Cargar ejecución de tareas (filtrada por mes)
+  const ejecucionPorTarea: Record<string, number> = {};
+  await Promise.all(
+    (tareas || []).map(async (tarea: any) => {
+      try {
+        const { data: ejData } = await supabase.rpc('calcular_ejecucion_tarea', {
+          p_tarea_id: tarea.id,
+          p_año: año,
+          p_mes: mes,
+        });
+        ejecucionPorTarea[tarea.id] = ejData || 0;
+      } catch {
+        ejecucionPorTarea[tarea.id] = 0;
+      }
+    })
+  );
+
+  // 8. Cargar seguimientos del año hasta el mes seleccionado
+  let seguimientos: any[] = [];
+  if (tareaIds.length > 0) {
+    const { data: segData, error: segErr } = await supabase
+      .from('seguimiento_tareas')
+      .select('id, tarea_id, mes, año, fecha_avance, descripcion_avance, medicion_avance, alertas, revision_direccion')
+      .in('tarea_id', tareaIds)
+      .eq('año', año)
+      .lte('mes', mes)
+      .order('mes', { ascending: true })
+      .order('fecha_avance', { ascending: true });
+    if (segErr) throw segErr;
+    seguimientos = segData || [];
+  }
+
+  // 9. Cargar perfiles de responsables
+  const todosResponsableIds = Array.from(
+    new Set((tareas || []).flatMap((t: any) => t.responsables_ids || []))
+  ) as string[];
+  const responsablesMap: Record<string, string> = {};
+  if (todosResponsableIds.length > 0) {
+    const { data: perfiles } = await supabase
+      .from('profiles')
+      .select('id, nombre_completo')
+      .in('id', todosResponsableIds);
+    (perfiles || []).forEach((p: any) => { responsablesMap[p.id] = p.nombre_completo; });
+  }
+
+  // 10. Construir índices para navegación rápida
+  const periodosPorProceso: Record<string, any> = {};
+  (periodos || []).forEach((p: any) => { periodosPorProceso[p.proceso] = p; });
+
+  const proyectosPorPeriodo: Record<string, any[]> = {};
+  (proyectos || []).forEach((p: any) => {
+    if (!proyectosPorPeriodo[p.periodo_id]) proyectosPorPeriodo[p.periodo_id] = [];
+    proyectosPorPeriodo[p.periodo_id].push(p);
+  });
+
+  const estrategiasPorProyecto: Record<string, any[]> = {};
+  (estrategias || []).forEach((e: any) => {
+    if (!estrategiasPorProyecto[e.proyecto_id]) estrategiasPorProyecto[e.proyecto_id] = [];
+    estrategiasPorProyecto[e.proyecto_id].push(e);
+  });
+
+  const actividadesPorEstrategia: Record<string, any[]> = {};
+  (actividades || []).forEach((a: any) => {
+    if (!actividadesPorEstrategia[a.estrategia_id]) actividadesPorEstrategia[a.estrategia_id] = [];
+    actividadesPorEstrategia[a.estrategia_id].push(a);
+  });
+
+  const tareasPorActividad: Record<string, any[]> = {};
+  (tareas || []).forEach((t: any) => {
+    if (!tareasPorActividad[t.actividad_id]) tareasPorActividad[t.actividad_id] = [];
+    tareasPorActividad[t.actividad_id].push(t);
+  });
+
+  const seguimientosPorTarea: Record<string, any[]> = {};
+  seguimientos.forEach((s: any) => {
+    if (!seguimientosPorTarea[s.tarea_id]) seguimientosPorTarea[s.tarea_id] = [];
+    seguimientosPorTarea[s.tarea_id].push(s);
+  });
+
+  // 11. Construir filas
+  procesosReporte.forEach((procesoReporte) => {
+    const periodo = periodosPorProceso[procesoReporte.proceso_nombre];
+    const proyectosDeProceso = periodo ? (proyectosPorPeriodo[periodo.id] || []) : [];
+
+    // Si no hay proyectos aún, igual incluimos una fila con el proceso
+    if (proyectosDeProceso.length === 0) {
+      filas.push({
+        eje: procesoReporte.eje,
+        macroproceso: procesoReporte.macroproceso,
+        proceso: procesoReporte.proceso_nombre,
+        proyecto: '', ponderacion_proyecto: 0,
+        porcentaje_ejecucion_proyecto: procesoReporte.porcentaje_ejecucion,
+        porcentaje_proyectado_proyecto: procesoReporte.porcentaje_proyectado,
+        estrategia: '', ponderacion_estrategia: 0, resultado_esperado_estrategia: '',
+        actividad: '', meta_actividad: '', ponderacion_actividad: 0,
+        tarea: '', objetivo_tarea: '', meta_tarea: '',
+        responsables: '', recursos: '', fecha_inicio_tarea: '', fecha_fin_tarea: '',
+        porcentaje_ejecucion_tarea: 0,
+        mes_seguimiento: '', fecha_avance: '', descripcion_avance: '',
+        medicion_avance: 0, alertas: '', revision_direccion: '',
+      });
+      return;
+    }
+
+    proyectosDeProceso.forEach((proyecto: any) => {
+      const ejProyecto = ejecucionesPorProyecto[proyecto.id] || { ejecucion: 0, proyectado: 0 };
+      const estrategiasDeProyecto = estrategiasPorProyecto[proyecto.id] || [];
+
+      if (estrategiasDeProyecto.length === 0) {
+        filas.push({
+          eje: procesoReporte.eje, macroproceso: procesoReporte.macroproceso,
+          proceso: procesoReporte.proceso_nombre,
+          proyecto: proyecto.nombre, ponderacion_proyecto: proyecto.ponderacion,
+          porcentaje_ejecucion_proyecto: ejProyecto.ejecucion,
+          porcentaje_proyectado_proyecto: ejProyecto.proyectado,
+          estrategia: '', ponderacion_estrategia: 0, resultado_esperado_estrategia: '',
+          actividad: '', meta_actividad: '', ponderacion_actividad: 0,
+          tarea: '', objetivo_tarea: '', meta_tarea: '',
+          responsables: '', recursos: '', fecha_inicio_tarea: '', fecha_fin_tarea: '',
+          porcentaje_ejecucion_tarea: 0,
+          mes_seguimiento: '', fecha_avance: '', descripcion_avance: '',
+          medicion_avance: 0, alertas: '', revision_direccion: '',
+        });
+        return;
+      }
+
+      estrategiasDeProyecto.forEach((estrategia: any) => {
+        const actividadesDeEstrategia = actividadesPorEstrategia[estrategia.id] || [];
+
+        if (actividadesDeEstrategia.length === 0) {
+          filas.push({
+            eje: procesoReporte.eje, macroproceso: procesoReporte.macroproceso,
+            proceso: procesoReporte.proceso_nombre,
+            proyecto: proyecto.nombre, ponderacion_proyecto: proyecto.ponderacion,
+            porcentaje_ejecucion_proyecto: ejProyecto.ejecucion,
+            porcentaje_proyectado_proyecto: ejProyecto.proyectado,
+            estrategia: estrategia.nombre, ponderacion_estrategia: estrategia.ponderacion,
+            resultado_esperado_estrategia: estrategia.resultado_esperado || '',
+            actividad: '', meta_actividad: '', ponderacion_actividad: 0,
+            tarea: '', objetivo_tarea: '', meta_tarea: '',
+            responsables: '', recursos: '', fecha_inicio_tarea: '', fecha_fin_tarea: '',
+            porcentaje_ejecucion_tarea: 0,
+            mes_seguimiento: '', fecha_avance: '', descripcion_avance: '',
+            medicion_avance: 0, alertas: '', revision_direccion: '',
+          });
+          return;
+        }
+
+        actividadesDeEstrategia.forEach((actividad: any) => {
+          const tareasDeActividad = tareasPorActividad[actividad.id] || [];
+
+          if (tareasDeActividad.length === 0) {
+            filas.push({
+              eje: procesoReporte.eje, macroproceso: procesoReporte.macroproceso,
+              proceso: procesoReporte.proceso_nombre,
+              proyecto: proyecto.nombre, ponderacion_proyecto: proyecto.ponderacion,
+              porcentaje_ejecucion_proyecto: ejProyecto.ejecucion,
+              porcentaje_proyectado_proyecto: ejProyecto.proyectado,
+              estrategia: estrategia.nombre, ponderacion_estrategia: estrategia.ponderacion,
+              resultado_esperado_estrategia: estrategia.resultado_esperado || '',
+              actividad: actividad.descripcion, meta_actividad: actividad.meta || '',
+              ponderacion_actividad: actividad.ponderacion,
+              tarea: '', objetivo_tarea: '', meta_tarea: '',
+              responsables: '', recursos: '', fecha_inicio_tarea: '', fecha_fin_tarea: '',
+              porcentaje_ejecucion_tarea: 0,
+              mes_seguimiento: '', fecha_avance: '', descripcion_avance: '',
+              medicion_avance: 0, alertas: '', revision_direccion: '',
+            });
+            return;
+          }
+
+          tareasDeActividad.forEach((tarea: any) => {
+            const nombresResponsables = (tarea.responsables_ids || [])
+              .map((id: string) => responsablesMap[id] || id)
+              .join('; ');
+            const ejecucionTarea = ejecucionPorTarea[tarea.id] || 0;
+            const seguimientosDeTarea = seguimientosPorTarea[tarea.id] || [];
+
+            if (seguimientosDeTarea.length === 0) {
+              filas.push({
+                eje: procesoReporte.eje, macroproceso: procesoReporte.macroproceso,
+                proceso: procesoReporte.proceso_nombre,
+                proyecto: proyecto.nombre, ponderacion_proyecto: proyecto.ponderacion,
+                porcentaje_ejecucion_proyecto: ejProyecto.ejecucion,
+                porcentaje_proyectado_proyecto: ejProyecto.proyectado,
+                estrategia: estrategia.nombre, ponderacion_estrategia: estrategia.ponderacion,
+                resultado_esperado_estrategia: estrategia.resultado_esperado || '',
+                actividad: actividad.descripcion, meta_actividad: actividad.meta || '',
+                ponderacion_actividad: actividad.ponderacion,
+                tarea: tarea.descripcion, objetivo_tarea: tarea.objetivo || '',
+                meta_tarea: tarea.meta || '',
+                responsables: nombresResponsables, recursos: tarea.recursos || '',
+                fecha_inicio_tarea: tarea.fecha_inicio || '', fecha_fin_tarea: tarea.fecha_fin || '',
+                porcentaje_ejecucion_tarea: ejecucionTarea,
+                mes_seguimiento: '', fecha_avance: '', descripcion_avance: '',
+                medicion_avance: 0, alertas: '', revision_direccion: '',
+              });
+              return;
+            }
+
+            seguimientosDeTarea.forEach((seg: any) => {
+              filas.push({
+                eje: procesoReporte.eje, macroproceso: procesoReporte.macroproceso,
+                proceso: procesoReporte.proceso_nombre,
+                proyecto: proyecto.nombre, ponderacion_proyecto: proyecto.ponderacion,
+                porcentaje_ejecucion_proyecto: ejProyecto.ejecucion,
+                porcentaje_proyectado_proyecto: ejProyecto.proyectado,
+                estrategia: estrategia.nombre, ponderacion_estrategia: estrategia.ponderacion,
+                resultado_esperado_estrategia: estrategia.resultado_esperado || '',
+                actividad: actividad.descripcion, meta_actividad: actividad.meta || '',
+                ponderacion_actividad: actividad.ponderacion,
+                tarea: tarea.descripcion, objetivo_tarea: tarea.objetivo || '',
+                meta_tarea: tarea.meta || '',
+                responsables: nombresResponsables, recursos: tarea.recursos || '',
+                fecha_inicio_tarea: tarea.fecha_inicio || '', fecha_fin_tarea: tarea.fecha_fin || '',
+                porcentaje_ejecucion_tarea: ejecucionTarea,
+                mes_seguimiento: MESES[(seg.mes || 1) - 1] || String(seg.mes),
+                fecha_avance: seg.fecha_avance || '',
+                descripcion_avance: seg.descripcion_avance || '',
+                medicion_avance: seg.medicion_avance || 0,
+                alertas: seg.alertas || '',
+                revision_direccion: seg.revision_direccion || '',
+              });
+            });
+          });
+        });
+      });
+    });
+  });
+
+  return filas;
+};
+
+// ============================================
+// EXPORTACIÓN EXCEL DE SEGUIMIENTOS COMPLETOS
+// Devuelve todos los avances registrados del año con jerarquía completa
+// proceso → proyecto → estrategia → actividad → tarea → avance
+// ============================================
+export interface FilaSeguimientoExcel {
+  proceso: string;
+  proyecto: string;
+  ponderacion_proyecto: number;
+  estrategia: string;
+  ponderacion_estrategia: number;
+  resultado_esperado: string;
+  actividad: string;
+  meta_actividad: string;
+  ponderacion_actividad: number;
+  tarea: string;
+  objetivo_tarea: string;
+  meta_tarea: string;
+  responsables: string;
+  recursos: string;
+  fecha_inicio: string;
+  fecha_fin: string;
+  mes_numero: number;
+  mes_nombre: string;
+  fecha_avance: string;
+  descripcion_avance: string;
+  medicion_avance: number;
+  alertas: string;
+  revision_direccion: string;
+}
+
+const MESES_NOMBRES = [
+  'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+  'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
+];
+
+export const getSeguimientosCompletoExcel = async (año: number): Promise<FilaSeguimientoExcel[]> => {
+  // 1. Obtener todos los avances con jerarquía via RPC
+  const { data, error } = await supabase.rpc('get_seguimientos_completo_excel', { p_año: año });
+  if (error) throw error;
+  const filas = Array.isArray(data) ? data : [];
+  if (filas.length === 0) return [];
+
+  // 2. Cargar nombres de responsables en batch
+  const todosIds = Array.from(
+    new Set(filas.flatMap((f: any) => f.responsables_ids || []))
+  ) as string[];
+  const responsablesMap: Record<string, string> = {};
+  if (todosIds.length > 0) {
+    const { data: perfiles } = await supabase
+      .from('profiles')
+      .select('id, nombre_completo')
+      .in('id', todosIds);
+    (perfiles || []).forEach((p: any) => { responsablesMap[p.id] = p.nombre_completo; });
+  }
+
+  // 3. Mapear a filas del Excel
+  return filas.map((f: any): FilaSeguimientoExcel => ({
+    proceso: f.proceso || '',
+    proyecto: f.proyecto || '',
+    ponderacion_proyecto: f.ponderacion_proyecto || 0,
+    estrategia: f.estrategia || '',
+    ponderacion_estrategia: f.ponderacion_estrategia || 0,
+    resultado_esperado: f.resultado_esperado || '',
+    actividad: f.actividad || '',
+    meta_actividad: f.meta_actividad || '',
+    ponderacion_actividad: f.ponderacion_actividad || 0,
+    tarea: f.tarea || '',
+    objetivo_tarea: f.objetivo_tarea || '',
+    meta_tarea: f.meta_tarea || '',
+    responsables: (f.responsables_ids || [])
+      .map((id: string) => responsablesMap[id] || id)
+      .join('; '),
+    recursos: f.recursos || '',
+    fecha_inicio: f.fecha_inicio || '',
+    fecha_fin: f.fecha_fin || '',
+    mes_numero: f.mes || 0,
+    mes_nombre: MESES_NOMBRES[(f.mes || 1) - 1] || String(f.mes),
+    fecha_avance: f.fecha_avance || '',
+    descripcion_avance: f.descripcion_avance || '',
+    medicion_avance: f.medicion_avance || 0,
+    alertas: f.alertas || '',
+    revision_direccion: f.revision_direccion || '',
+  }));
+};
+

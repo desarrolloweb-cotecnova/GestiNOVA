@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Logo PROVISIONAL de GestiNOVA (reemplazar por el logo oficial). -->
+<svg width="100%" height="100%" viewBox="0 0 600 230" xmlns="http://www.w3.org/2000/svg" style="fill-rule:evenodd;clip-rule:evenodd;">
+    <g transform="matrix(0.05772,-0,0,-0.061045,-19.646952,215.76389)">
+        <path d="M1413,2968C1286,2854 1079,2638 1000,2540C925,2445 790,2257 790,2247C790,2244 773,2213 751,2178C719,2126 665,2018 610,1895C583,1837 553,1741 519,1610C483,1469 470,1239 491,1111C535,839 653,626 845,471C979,363 1067,315 1231,259C1426,193 1577,171 1824,170C2017,170 2102,178 2305,217C2421,239 2459,248 2575,280C2707,317 2844,365 2995,430C3101,475 3346,599 3389,629C3403,639 3420,649 3425,651C3450,662 3510,703 3510,710C3510,714 3498,720 3483,723C3467,726 3410,740 3355,754C3300,769 3186,799 3102,820C3018,842 2946,861 2941,864C2936,867 2909,858 2879,844C2795,803 2623,734 2535,706C2409,665 2397,662 2260,631C1803,529 1380,584 1094,781C972,865 846,1026 792,1168C740,1302 727,1394 733,1570C741,1801 791,1990 908,2230C968,2355 1096,2562 1167,2650C1278,2789 1330,2851 1359,2881C1459,2981 1503,3030 1493,3030C1487,3030 1451,3002 1413,2968Z" style="fill:rgb(238,113,23);fill-rule:nonzero;"/>
+    </g>
+    <g fill="rgb(0,96,47)">
+        <rect x="62" y="118" width="16" height="52" rx="2"/>
+        <rect x="84" y="96" width="16" height="74" rx="2"/>
+        <rect x="106" y="74" width="16" height="96" rx="2"/>
+        <path d="M58 104 L98 70 L112 82 L140 50" fill="none" stroke="rgb(0,96,47)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M126 44 L148 42 L146 64 Z"/>
+    </g>
+    <text x="150" y="128" font-family="'Arial Black','Helvetica Neue',Arial,sans-serif" font-weight="900" font-size="76" letter-spacing="-3">
+        <tspan fill="rgb(0,96,47)">Gesti</tspan><tspan fill="rgb(238,113,23)">NOVA</tspan>
+    </text>
+    <text x="196" y="166" font-family="'Helvetica Neue',Arial,sans-serif" font-weight="700" font-size="20" letter-spacing="3.4" fill="rgb(82,82,82)">DESARROLLO INSTITUCIONAL</text>
+</svg>
