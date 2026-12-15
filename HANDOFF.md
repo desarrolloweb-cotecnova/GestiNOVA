@@ -39,6 +39,7 @@ T1–T21) se ejecutan con el resultado esperado sobre PostgreSQL 16 local.
 | Reportes (ejecución vs. proyectado, PDF y Excel) | `/panel/reportes` | ✅ Código listo (heredada, corregida) |
 | Configuración → Usuarios (activar, rol, proceso, reset 2FA, borrar) | `/panel/configuracion/usuarios` | ✅ Código listo — ⚠️ reset 2FA no cierra sesiones (§2) |
 | Configuración → Estructura organizacional (procesos) | `/panel/configuracion/procesos` | ✅ Código listo (16 procesos sembrados) |
+| Configuración → Monitoreo Supabase | `/panel/configuracion/monitoreo` | ✅ Código listo |
 | Mi Perfil | `/panel/perfil` | ✅ Código listo |
 | Notificaciones en la app (campana realtime + alerta diaria pg_cron) | (global) | ✅ Código listo — ⏳ pg_cron por activar |
 | Keepalive (Vercel Cron + GitHub Actions) | `/api/keepalive` | ⚠️ Falla: faltan los secrets en GitHub (§5) |
@@ -78,7 +79,7 @@ con datos reales): es el siguiente hito.
       función (borrar de `auth.sessions`/`auth.refresh_tokens` del usuario,
       SECURITY DEFINER, EXECUTE solo para `service_role`), tomando como
       referencia la de CampusNOVA.
-- [x] *(Pantalla y función retiradas del código el 2026-12-14.)* **`supabase-monitor` no comprueba AAL2** (`delete-user` y
+- [x] *(Corregido; falta volver a desplegar la función.)* **`supabase-monitor` no comprueba AAL2** (`delete-user` y
       `reset-user-mfa` sí): un Rector/Admin con sesión sin segundo factor
       podría ver las métricas. Añadir la misma comprobación del claim `aal`.
 - [x] *(Corregido en `00009`.)* Al borrar un usuario, su `uuid` queda en `tareas_planeacion.responsables_ids`
@@ -233,7 +234,7 @@ iniciar sesión en Supabase y Vercel con la cuenta del proyecto.
 |---|---|
 | 2. Crear proyecto Supabase `gestinova` | ❓ Por verificar (sin evidencia) |
 | 3. Aplicar migraciones 00001–00006 | ❓ Por verificar |
-| 4. Desplegar las 2 Edge Functions | ❓ Por verificar |
+| 4. Desplegar las 3 Edge Functions | ❓ Por verificar |
 | 5. Google OAuth (Interno) + Email desactivado + TOTP + URLs | ❓ Por verificar |
 | 6. Activar el primer Rector por SQL | ❓ Por verificar |
 | 7. Proyecto en Vercel + variables de entorno | ❓ Por verificar (sin despliegues registrados en GitHub) |
@@ -263,7 +264,7 @@ No hay scripts de exportación/importación de datos (no se migran datos).
 3. Añadir la migración `00007` con `admin_revoke_user_sessions` y la
    comprobación de AAL2 en `supabase-monitor` (§2) **antes** de desplegar las
    funciones.
-4. Desplegar las 2 Edge Functions.
+4. Desplegar las 3 Edge Functions.
 5. Configurar Google OAuth, desactivar Email, activar TOTP y el time-box de 8 h.
 6. Crear el proyecto en Vercel con `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`
    y `CRON_SECRET`; actualizar Site URL / Redirect URLs con el dominio real.

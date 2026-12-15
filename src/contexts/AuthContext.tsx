@@ -78,7 +78,7 @@ interface AuthContextType {
   isFullAccess: boolean;
   /** Rector, Admin General o Admin DI: crean y editan planes de acción. */
   isPlanner: boolean;
-  /** Rector o Admin General: usuarios y estructura organizacional. */
+  /** Rector o Admin General: usuarios, estructura organizacional, monitoreo. */
   canConfigure: boolean;
   /** Momento (epoch ms) en que caduca la sesión; null si no hay sesión. */
   sessionExpiresAt: number | null;

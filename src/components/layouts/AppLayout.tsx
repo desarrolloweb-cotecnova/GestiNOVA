@@ -49,6 +49,7 @@ const navItems: NavItem[] = [
     children: [
       { label: 'Usuarios', path: '/panel/configuracion/usuarios' },
       { label: 'Estructura organizacional', path: '/panel/configuracion/procesos' },
+      { label: 'Monitoreo Supabase', path: '/panel/configuracion/monitoreo' },
     ],
   },
 ];
@@ -61,6 +62,7 @@ const PAGE_TITLES: [string, string][] = [
   ['/panel/reportes', 'Reportes de Desarrollo Institucional'],
   ['/panel/configuracion/usuarios', 'Gestión de Usuarios'],
   ['/panel/configuracion/procesos', 'Estructura Organizacional'],
+  ['/panel/configuracion/monitoreo', 'Monitoreo Supabase'],
   ['/panel/perfil', 'Mi Perfil'],
   ['/panel/seguridad', 'Verificación en dos pasos'],
 ];
