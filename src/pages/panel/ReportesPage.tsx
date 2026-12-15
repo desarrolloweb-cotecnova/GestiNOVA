@@ -15,7 +15,15 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { BarChart3, FileSpreadsheet, TrendingUp, Target, CheckCircle2, AlertCircle, FileText, FileDown, FolderKanban, Loader2, ChevronDown, ChevronUp, Layers } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import * as api from '@/db/api';
-import { LOGO_URL } from '@/lib/assets';
+import autoTable from 'jspdf-autotable';
+import {
+  FORMATOS,
+  crearDocumento,
+  datosGenerales,
+  estiloTabla,
+  finalizarYGuardar,
+  margenTablas,
+} from '@/lib/formatoInstitucional';
 
 interface ProcesoReporteData {
   proceso_nombre: string;
@@ -350,406 +358,78 @@ export default function ReportesPage() {
     }
   };
 
-  const exportToPDF = () => {
-    // Crear ventana de impresión con estilos optimizados
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) {
+  // PDF con el formato institucional estandarizado (ver lib/formatoInstitucional.ts).
+  const exportToPDF = async () => {
+    try {
+      const doc = crearDocumento('landscape');
+      const periodo = mes < 12 ? `Año ${año} - Hasta ${getMesNombre(mes)}` : `Año ${año}`;
+
+      let y = datosGenerales(doc, {
+        dependencia: ejeFilter === 'Todos' ? 'Todos los procesos' : `Procesos del eje ${ejeFilter}`,
+        responsable: { nombre: profile?.nombre_completo, cargo: profile?.cargo },
+        periodo,
+      });
+
+      // Resumen (las mismas cifras de las tarjetas de la pantalla)
+      autoTable(doc, {
+        ...estiloTabla,
+        startY: y,
+        margin: margenTablas,
+        head: [['TOTAL PROCESOS', 'COMPLETADOS', 'PROMEDIO DE EJECUCIÓN', 'EN RIESGO (PENDIENTE > 5%)']],
+        body: [[
+          String(stats.totalProcesos),
+          `${stats.procesosCompletados}${stats.totalProcesos > 0 ? ` (${((stats.procesosCompletados / stats.totalProcesos) * 100).toFixed(1)}%)` : ''}`,
+          `${stats.promedioEjecucion.toFixed(1)}%`,
+          String(stats.procesosEnRiesgo),
+        ]],
+        bodyStyles: { halign: 'center', fontStyle: 'bold' },
+      });
+
+      // Detalle por proceso
+      autoTable(doc, {
+        ...estiloTabla,
+        startY: (doc as any).lastAutoTable.finalY + 5,
+        margin: margenTablas,
+        head: [['PROCESO', 'EJE', 'MACROPROCESO', '% EJECUCIÓN', '% PROYECTADO', 'PENDIENTE']],
+        body: filteredData.map((p) => [
+          p.proceso_nombre,
+          p.eje,
+          p.macroproceso,
+          `${p.porcentaje_ejecucion.toFixed(2)}%`,
+          `${p.porcentaje_proyectado.toFixed(2)}%`,
+          `${calcularPendiente(p.porcentaje_ejecucion, p.porcentaje_proyectado).toFixed(2)}%`,
+        ]),
+        columnStyles: {
+          3: { halign: 'center', cellWidth: 30 },
+          4: { halign: 'center', cellWidth: 30 },
+          5: { halign: 'center', cellWidth: 30 },
+        },
+        // Resalta en rojo los procesos en riesgo (pendiente > 5 %)
+        didParseCell: (data) => {
+          if (data.section !== 'body' || data.column.index !== 5) return;
+          const p = filteredData[data.row.index];
+          if (p && calcularPendiente(p.porcentaje_ejecucion, p.porcentaje_proyectado) > 5) {
+            data.cell.styles.textColor = [185, 28, 28];
+            data.cell.styles.fontStyle = 'bold';
+          }
+        },
+      });
+      y = (doc as any).lastAutoTable.finalY + 4;
+
+      let filename = `Reporte_Ejecucion_${año}`;
+      if (mes < 12) filename += `_${getMesNombre(mes)}`;
+      if (ejeFilter !== 'Todos') filename += `_${ejeFilter}`;
+
+      await finalizarYGuardar(doc, y, FORMATOS.reporteEjecucion, `${filename}.pdf`);
+      toast({ title: 'PDF generado', description: 'El reporte se descargó con el formato institucional.' });
+    } catch (err: any) {
+      console.error('Error al generar PDF:', err);
       toast({
         title: 'Error',
-        description: 'No se pudo abrir la ventana de impresión. Verifica los permisos del navegador.',
+        description: err.message || 'No se pudo generar el PDF',
         variant: 'destructive',
       });
-      return;
     }
-
-    // Construir título del reporte
-    let reportTitle = `Reporte de Ejecución de Procesos - Año ${año}`;
-    if (mes < 12) {
-      reportTitle += ` - Hasta ${getMesNombre(mes)}`;
-    }
-    if (ejeFilter !== 'Todos') {
-      reportTitle += ` - ${ejeFilter}`;
-    }
-
-    // Generar HTML con estilos para impresión
-    const htmlContent = `
-      <!DOCTYPE html>
-      <html lang="es">
-      <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>${reportTitle}</title>
-        <style>
-          @page {
-            size: A4 landscape;
-            margin: 1.5cm;
-          }
-          
-          * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-          }
-          
-          body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            color: #0D0D0D;
-            background: white;
-            padding: 20px;
-          }
-          
-          .header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            margin-bottom: 30px;
-            padding-bottom: 20px;
-            border-bottom: 4px solid #025928;
-          }
-          
-          .header-left {
-            display: flex;
-            align-items: center;
-            gap: 20px;
-          }
-          
-          .logo {
-            width: 80px;
-            height: 80px;
-          }
-          
-          .header-info h1 {
-            color: #025928;
-            font-size: 24px;
-            font-weight: bold;
-            margin-bottom: 5px;
-          }
-          
-          .header-info p {
-            color: #6B7280;
-            font-size: 14px;
-          }
-          
-          .header-right {
-            text-align: right;
-          }
-          
-          .header-right h2 {
-            color: #025928;
-            font-size: 18px;
-            font-weight: bold;
-            margin-bottom: 5px;
-          }
-          
-          .header-right p {
-            color: #6B7280;
-            font-size: 12px;
-          }
-          
-          .stats-grid {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 15px;
-            margin-bottom: 30px;
-          }
-          
-          .stat-card {
-            background: #F2F2F2;
-            border: 2px solid #87A686;
-            border-radius: 8px;
-            padding: 15px;
-          }
-          
-          .stat-card h3 {
-            color: #025928;
-            font-size: 12px;
-            font-weight: 600;
-            margin-bottom: 8px;
-            text-transform: uppercase;
-          }
-          
-          .stat-card .value {
-            color: #025928;
-            font-size: 28px;
-            font-weight: bold;
-            margin-bottom: 5px;
-          }
-          
-          .stat-card .label {
-            color: #6B7280;
-            font-size: 11px;
-          }
-          
-          table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-bottom: 20px;
-            background: white;
-          }
-          
-          thead {
-            background: #025928;
-            color: white;
-          }
-          
-          th {
-            padding: 12px 10px;
-            text-align: left;
-            font-size: 12px;
-            font-weight: 600;
-            text-transform: uppercase;
-          }
-          
-          th.center {
-            text-align: center;
-          }
-          
-          tbody tr {
-            border-bottom: 1px solid #E5E7EB;
-          }
-          
-          tbody tr:nth-child(even) {
-            background: #F9FAFB;
-          }
-          
-          td {
-            padding: 10px;
-            font-size: 11px;
-          }
-          
-          td.center {
-            text-align: center;
-          }
-          
-          .progress-container {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-          }
-          
-          .progress-bar {
-            flex: 1;
-            height: 8px;
-            background: #E5E7EB;
-            border-radius: 4px;
-            overflow: hidden;
-          }
-          
-          .progress-fill {
-            height: 100%;
-            border-radius: 4px;
-            transition: width 0.3s ease;
-          }
-          
-          .progress-fill.completado {
-            background: #10B981;
-          }
-          
-          .progress-fill.en-progreso {
-            background: #3B82F6;
-          }
-          
-          .progress-fill.medio {
-            background: #F59E0B;
-          }
-          
-          .progress-fill.bajo {
-            background: #EF4444;
-          }
-          
-          .badge {
-            display: inline-block;
-            padding: 4px 10px;
-            border-radius: 12px;
-            font-size: 10px;
-            font-weight: 600;
-            text-transform: uppercase;
-          }
-          
-          .badge.completado {
-            background: #D1FAE5;
-            color: #065F46;
-          }
-          
-          .badge.en-progreso {
-            background: #DBEAFE;
-            color: #1E40AF;
-          }
-          
-          .badge.medio {
-            background: #FEF3C7;
-            color: #92400E;
-          }
-          
-          .badge.en-riesgo {
-            background: #FEE2E2;
-            color: #991B1B;
-          }
-          
-          .footer {
-            margin-top: 30px;
-            padding-top: 15px;
-            border-top: 2px solid #E5E7EB;
-            text-align: center;
-            color: #6B7280;
-            font-size: 10px;
-          }
-          
-          .percentage {
-            font-weight: bold;
-            font-size: 12px;
-          }
-          
-          .percentage.completado {
-            color: #10B981;
-          }
-          
-          .percentage.en-progreso {
-            color: #3B82F6;
-          }
-          
-          .percentage.medio {
-            color: #F59E0B;
-          }
-          
-          .percentage.bajo {
-            color: #EF4444;
-          }
-          
-          @media print {
-            body {
-              padding: 0;
-            }
-            
-            .no-print {
-              display: none;
-            }
-          }
-        </style>
-      </head>
-      <body>
-        <!-- Header -->
-        <div class="header">
-          <div class="header-left">
-            <img src="${window.location.origin}${LOGO_URL}" alt="GestiNOVA" class="logo">
-            <div class="header-info">
-              <h1>COTECNOVA</h1>
-              <p>Corporación de Estudios Tecnológicos del Norte del Valle</p>
-            </div>
-          </div>
-          <div class="header-right">
-            <h2>Desarrollo Institucional</h2>
-            <p>Fecha de generación: ${new Date().toLocaleDateString('es-CO', { 
-              year: 'numeric', 
-              month: 'long', 
-              day: 'numeric' 
-            })}</p>
-          </div>
-        </div>
-
-        <!-- Title -->
-        <h2 style="color: #025928; font-size: 20px; margin-bottom: 20px; text-align: center;">
-          ${reportTitle}
-        </h2>
-
-        <!-- Statistics -->
-        <div class="stats-grid">
-          <div class="stat-card">
-            <h3>Total Procesos</h3>
-            <div class="value">${stats.totalProcesos}</div>
-            <div class="label">Procesos registrados</div>
-          </div>
-          <div class="stat-card">
-            <h3>Completados</h3>
-            <div class="value">${stats.procesosCompletados}</div>
-            <div class="label">${stats.totalProcesos > 0 
-              ? `${((stats.procesosCompletados / stats.totalProcesos) * 100).toFixed(1)}% del total`
-              : 'Sin datos'}</div>
-          </div>
-          <div class="stat-card">
-            <h3>Promedio Ejecución</h3>
-            <div class="value">${stats.promedioEjecucion.toFixed(1)}%</div>
-            <div class="label">Ejecución promedio</div>
-          </div>
-          <div class="stat-card">
-            <h3>En Riesgo</h3>
-            <div class="value">${stats.procesosEnRiesgo}</div>
-            <div class="label">Con pendiente mayor al 5%</div>
-          </div>
-        </div>
-
-        <!-- Table -->
-        <table>
-          <thead>
-            <tr>
-              <th style="width: 25%;">Proceso</th>
-              <th style="width: 12%;">Eje</th>
-              <th style="width: 15%;">Macroproceso</th>
-              <th class="center" style="width: 20%;">Porcentaje de Ejecución</th>
-              <th class="center" style="width: 14%;">Proyectado</th>
-              <th class="center" style="width: 14%;">Pendiente</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${filteredData.map(proceso => {
-              const porcentaje = proceso.porcentaje_ejecucion;
-              const proyectado = proceso.porcentaje_proyectado;
-              const pendiente = proyectado - porcentaje;
-              
-              const progressClass = porcentaje >= 100 ? 'completado' : 
-                                   porcentaje >= 75 ? 'en-progreso' : 'medio';
-              
-              const pendienteBadgeClass = pendiente > 5 ? 'en-riesgo' : 
-                                         pendiente < -5 ? 'completado' : 'medio';
-              
-              return `
-                <tr>
-                  <td><strong>${proceso.proceso_nombre}</strong></td>
-                  <td>${proceso.eje}</td>
-                  <td>${proceso.macroproceso}</td>
-                  <td>
-                    <div class="progress-container">
-                      <span class="percentage ${progressClass}">${porcentaje.toFixed(2)}%</span>
-                      <div class="progress-bar">
-                        <div class="progress-fill ${progressClass}" style="width: ${Math.min(porcentaje, 100)}%;"></div>
-                      </div>
-                    </div>
-                  </td>
-                  <td class="center">
-                    <span class="badge medio">${proyectado.toFixed(2)}%</span>
-                  </td>
-                  <td class="center">
-                    <span class="badge ${pendienteBadgeClass}">${pendiente.toFixed(2)}%</span>
-                  </td>
-                </tr>
-              `;
-            }).join('')}
-          </tbody>
-        </table>
-
-        <!-- Footer -->
-        <div class="footer">
-          <p><strong>MiCotecnova</strong> - Sistema de Gestión Administrativa</p>
-          <p>© ${new Date().getFullYear()} COTECNOVA - Corporación de Estudios Tecnológicos del Norte del Valle</p>
-        </div>
-      </body>
-      </html>
-    `;
-
-    printWindow.document.write(htmlContent);
-    printWindow.document.close();
-
-    // Esperar a que se cargue la imagen antes de imprimir
-    printWindow.onload = () => {
-      setTimeout(() => {
-        printWindow.print();
-      }, 250);
-    };
-
-    toast({
-      title: 'Generando PDF',
-      description: 'Se abrirá el diálogo de impresión. Selecciona "Guardar como PDF".',
-    });
   };
 
   const getEjecucionColor = (porcentaje: number) => {
@@ -1295,7 +975,7 @@ export default function ReportesPage() {
           </div>
           <div>
             <strong>Exportación de datos:</strong>
-            <p className="text-muted-foreground">Puedes exportar el reporte en formato CSV para análisis en Excel, o en formato PDF optimizado para impresión con el escudo y colores institucionales de COTECNOVA</p>
+            <p className="text-muted-foreground">Puedes exportar el reporte en formato CSV para análisis en Excel, o en PDF con el formato institucional estandarizado de COTECNOVA (encabezado, firmas y control de cambios)</p>
           </div>
           <div>
             <strong>Estadísticas generales:</strong>

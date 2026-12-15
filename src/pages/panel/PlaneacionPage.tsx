@@ -49,7 +49,16 @@ import TareasTable from '@/components/di/TareasTable';
 import * as api from '@/db/api';
 import type { Profile, Proceso } from '@/types/types';
 import { formatDate } from '@/lib/dateUtils';
-import jsPDF from 'jspdf';
+import {
+  FORMATOS,
+  MARGENES,
+  anchoUtil,
+  asegurarEspacio,
+  campo,
+  crearDocumento,
+  datosGenerales,
+  finalizarYGuardar,
+} from '@/lib/formatoInstitucional';
 
 // Tipos locales para Planeación
 interface PeriodoPlaneacion {
@@ -831,48 +840,24 @@ export default function PlaneacionPage() {
     }
 
     try {
-      const doc = new jsPDF();
-      let yPos = 20;
-      const pageHeight = doc.internal.pageSize.height;
-      const pageWidth = doc.internal.pageSize.width;
-      const margin = 20;
-      const maxWidth = pageWidth - (margin * 2);
+      // Formato institucional (encabezado, firmas y control de cambios en lib/formatoInstitucional.ts).
+      const doc = crearDocumento();
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const margin = MARGENES.izquierdo;
+      const maxWidth = anchoUtil(doc);
 
-      // Helper function to check if we need a new page
+      // Salta de página (dejando libre el encabezado) si no cabe el bloque
       const checkNewPage = (requiredSpace: number) => {
-        if (yPos + requiredSpace > pageHeight - margin) {
-          doc.addPage();
-          yPos = margin;
-          return true;
-        }
-        return false;
+        yPos = asegurarEspacio(doc, yPos, requiredSpace);
       };
 
-      // Encabezado del documento
-      doc.setFontSize(20);
-      doc.setFont('helvetica', 'bold');
-      doc.text('INFORME DE PLANES DE ACCIÓN', margin, yPos);
-      yPos += 12;
-
-      // Información del proceso
-      doc.setFontSize(11);
-      doc.setFont('helvetica', 'bold');
-      doc.text('PROCESO:', margin, yPos);
-      doc.setFont('helvetica', 'normal');
-      doc.text(selectedPeriodo.proceso, margin + 25, yPos);
-      yPos += 7;
-
-      doc.setFont('helvetica', 'bold');
-      doc.text('AÑO:', margin, yPos);
-      doc.setFont('helvetica', 'normal');
-      doc.text(String(selectedPeriodo.año), margin + 25, yPos);
-      yPos += 7;
-
-      doc.setFont('helvetica', 'bold');
-      doc.text('EJECUCIÓN:', margin, yPos);
-      doc.setFont('helvetica', 'normal');
-      doc.text(`${ejecucionProceso.toFixed(1)}%`, margin + 25, yPos);
-      yPos += 12;
+      // Bloque inicial: fecha, dependencia (el proceso del plan) y responsable.
+      let yPos = datosGenerales(doc, {
+        dependencia: selectedPeriodo.proceso,
+        responsable: { nombre: profile?.nombre_completo, cargo: profile?.cargo },
+        periodo: String(selectedPeriodo.año),
+      });
+      yPos = campo(doc, 'EJECUCIÓN', `${ejecucionProceso.toFixed(1)}%`, margin, yPos - 3) + 4;
 
       // Línea separadora
       doc.setDrawColor(200, 200, 200);
@@ -886,7 +871,7 @@ export default function PlaneacionPage() {
         // Etiqueta y contenido del Proyecto
         doc.setFontSize(14);
         doc.setFont('helvetica', 'bold');
-        doc.setTextColor(0, 102, 204); // Azul
+        doc.setTextColor(0, 96, 47); // Verde institucional
         doc.text('PROYECTO:', margin, yPos);
         yPos += 7;
 
@@ -909,7 +894,7 @@ export default function PlaneacionPage() {
           // Etiqueta y contenido de la Estrategia
           doc.setFontSize(12);
           doc.setFont('helvetica', 'bold');
-          doc.setTextColor(34, 139, 34); // Verde
+          doc.setTextColor(0, 96, 47); // Verde institucional
           doc.text('ESTRATEGIA:', margin + 5, yPos);
           yPos += 6;
 
@@ -937,7 +922,7 @@ export default function PlaneacionPage() {
             // Etiqueta y contenido de la Actividad
             doc.setFontSize(11);
             doc.setFont('helvetica', 'bold');
-            doc.setTextColor(255, 140, 0); // Naranja
+            doc.setTextColor(238, 113, 23); // Naranja institucional
             doc.text('ACTIVIDAD:', margin + 10, yPos);
             yPos += 5;
 
@@ -966,7 +951,7 @@ export default function PlaneacionPage() {
                 // Etiqueta y contenido de la Tarea
                 doc.setFontSize(10);
                 doc.setFont('helvetica', 'bold');
-                doc.setTextColor(139, 0, 139); // Púrpura
+                doc.setTextColor(82, 82, 82); // Gris institucional
                 doc.text('TAREA:', margin + 15, yPos);
                 yPos += 5;
 
@@ -1021,23 +1006,13 @@ export default function PlaneacionPage() {
         }
       });
 
-      // Pie de página en cada página
-      const totalPages = doc.getNumberOfPages();
-      for (let i = 1; i <= totalPages; i++) {
-        doc.setPage(i);
-        doc.setFontSize(8);
-        doc.setFont('helvetica', 'italic');
-        doc.setTextColor(128, 128, 128);
-        doc.text(
-          `Página ${i} de ${totalPages} - Generado el ${new Date().toLocaleDateString('es-ES')}`,
-          pageWidth / 2,
-          pageHeight - 10,
-          { align: 'center' }
-        );
-      }
-
-      // Guardar PDF
-      doc.save(`Planeacion_${selectedPeriodo.proceso}_${selectedPeriodo.año}.pdf`);
+      // Cierre (firmas, elaboración y aprobación, control de cambios), encabezados y descarga
+      await finalizarYGuardar(
+        doc,
+        yPos,
+        FORMATOS.planAccion,
+        `Planeacion_${selectedPeriodo.proceso}_${selectedPeriodo.año}.pdf`
+      );
       
       toast({
         title: 'Éxito',

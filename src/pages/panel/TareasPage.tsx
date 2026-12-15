@@ -32,11 +32,22 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { ClipboardList, Calendar, FileText, Info, Plus, Eye, Download, TrendingUp, CheckCircle2, Clock, CalendarRange } from 'lucide-react';
-import { formatDate as formatDateUtil, toDateInputValue, getTodayInColombia } from '@/lib/dateUtils';
+import { formatDate as formatDateUtil, toDateInputValue } from '@/lib/dateUtils';
 import { supabase } from '@/db/supabase';
 import { useToast } from '@/hooks/use-toast';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import {
+  FORMATOS,
+  MARGENES,
+  type DatosFormato,
+  asegurarEspacio,
+  crearDocumento,
+  datosGenerales,
+  estiloTabla,
+  finalizarYGuardar,
+  margenTablas,
+} from '@/lib/formatoInstitucional';
 import GanttChart from '@/components/di/GanttChart';
 import { periodoDeFecha } from '@/db/api';
 
@@ -377,43 +388,33 @@ export default function TareasPage() {
 
   const mesesNombres = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
-  // Función auxiliar para construir el PDF base y renderizar tareas con avances
+  // Construye el informe con el formato institucional (ver lib/formatoInstitucional.ts)
+  // y devuelve la posición donde terminó el contenido, para añadir el cierre.
   const construirPDF = (
     doc: jsPDF,
-    titulo: string,
     subtituloPeriodo: string,
     tareasConAvances: { tarea: TareaAsignada; avances: any[] }[]
-  ) => {
+  ): number => {
     const pageWidth = doc.internal.pageSize.getWidth();
-    const pageHeight = doc.internal.pageSize.getHeight();
-    const margin = 15;
+    const margin = MARGENES.izquierdo;
 
-    // Título del informe
-    doc.setFontSize(16);
-    doc.setFont('helvetica', 'bold');
-    doc.text(titulo, pageWidth / 2, 20, { align: 'center' });
-
-    // Información del período
-    doc.setFontSize(11);
-    doc.setFont('helvetica', 'normal');
-    doc.text(`Período: ${subtituloPeriodo}`, pageWidth / 2, 28, { align: 'center' });
-    doc.text(`Responsable: ${profile?.nombre_completo || 'N/A'}`, pageWidth / 2, 35, { align: 'center' });
-    doc.text(`Fecha de generación: ${formatDateUtil(getTodayInColombia())}`, pageWidth / 2, 42, { align: 'center' });
-
-    let yPosition = 50;
+    // Bloque inicial: fecha, dependencia (proceso) y responsable (nombre y cargo).
+    let yPosition = datosGenerales(doc, {
+      dependencia: profile?.proceso || 'Sin proceso asignado',
+      responsable: { nombre: profile?.nombre_completo, cargo: profile?.cargo },
+      periodo: subtituloPeriodo,
+    });
 
     if (tareasConAvances.length === 0) {
       doc.setFontSize(11);
+      doc.setFont('helvetica', 'normal');
       doc.text('No se registraron avances en el período seleccionado.', margin, yPosition);
-      return;
+      return yPosition + 6;
     }
 
     tareasConAvances.forEach(({ tarea, avances }, index) => {
       // Nueva página si se necesita
-      if (yPosition > pageHeight - 70) {
-        doc.addPage();
-        yPosition = 20;
-      }
+      yPosition = asegurarEspacio(doc, yPosition, 50);
 
       // Título de la tarea
       doc.setFontSize(11);
@@ -431,7 +432,7 @@ export default function TareasPage() {
       yPosition += 5 + descripcionLines.length * 5;
 
       // Contexto jerárquico
-      if (yPosition > pageHeight - 50) { doc.addPage(); yPosition = 20; }
+      yPosition = asegurarEspacio(doc, yPosition, 40);
       doc.setFontSize(10);
       doc.setFont('helvetica', 'bold');
       doc.text('Contexto:', margin, yPosition);
@@ -455,7 +456,7 @@ export default function TareasPage() {
       doc.text('Avances Registrados:', margin, yPosition);
       yPosition += 5;
 
-      if (yPosition > pageHeight - 40) { doc.addPage(); yPosition = 20; }
+      yPosition = asegurarEspacio(doc, yPosition, 20);
 
       const avancesTableData = avances.map((avance: any) => [
         mesesNombres[(avance.mes || 1) - 1] || avance.mes,
@@ -467,24 +468,32 @@ export default function TareasPage() {
 
       autoTable(doc, {
         startY: yPosition,
+        ...estiloTabla,
         head: [['Mes', 'Fecha', 'Descripción', '% Avance', 'Alertas']],
         body: avancesTableData,
-        theme: 'grid',
-        headStyles: { fillColor: [66, 139, 202], fontSize: 9 },
-        bodyStyles: { fontSize: 8 },
         columnStyles: {
           0: { cellWidth: 22 },
           1: { cellWidth: 23 },
-          2: { cellWidth: 75 },
-          3: { cellWidth: 18 },
+          2: { cellWidth: 'auto' },
+          3: { cellWidth: 18, halign: 'center' },
           4: { cellWidth: 42 },
         },
-        margin: { left: margin, right: margin },
+        margin: margenTablas,
       });
 
       yPosition = (doc as any).lastAutoTable.finalY + 10;
     });
+
+    return yPosition;
   };
+
+  // Formato con la firma del responsable (nombre y cargo de quien genera el informe).
+  const formatoInforme = (base: DatosFormato): DatosFormato => ({
+    ...base,
+    firmas: base.firmas.map((f, i) =>
+      i === 0 ? { ...f, nombre: profile?.nombre_completo, cargo: profile?.cargo } : f
+    ),
+  });
 
   // Generar PDF del informe mensualizado (solo el mes seleccionado)
   const generarInformePDF = async () => {
@@ -521,15 +530,15 @@ export default function TareasPage() {
         .filter(t => avancesPorTarea[t.id]?.length > 0)
         .map(t => ({ tarea: t, avances: avancesPorTarea[t.id] }));
 
-      const doc = new jsPDF();
-      construirPDF(
-        doc,
-        'INFORME DE GESTIÓN MENSUALIZADO',
-        `${mesesNombres[mes - 1]} ${año}`,
-        tareasConAvances
-      );
+      const doc = crearDocumento();
+      const yFin = construirPDF(doc, `${mesesNombres[mes - 1]} ${año}`, tareasConAvances);
 
-      doc.save(`Informe_Mensualizado_${mesesNombres[mes - 1]}_${año}.pdf`);
+      await finalizarYGuardar(
+        doc,
+        yFin,
+        formatoInforme(FORMATOS.informeMensual),
+        `Informe_Mensualizado_${mesesNombres[mes - 1]}_${año}.pdf`
+      );
       toast({ title: 'Éxito', description: 'Informe mensualizado generado correctamente' });
     } catch (error: any) {
       console.error('Error al generar PDF mensualizado:', error);
@@ -576,19 +585,19 @@ export default function TareasPage() {
         .filter(t => avancesPorTarea[t.id]?.length > 0)
         .map(t => ({ tarea: t, avances: avancesPorTarea[t.id] }));
 
-      const doc = new jsPDF();
+      const doc = crearDocumento();
       const subtitulo = mes === 1
         ? `${mesesNombres[0]} ${año}`
         : `Enero - ${mesesNombres[mes - 1]} ${año}`;
 
-      construirPDF(
-        doc,
-        'INFORME DE GESTIÓN ACUMULADO',
-        subtitulo,
-        tareasConAvances
-      );
+      const yFin = construirPDF(doc, subtitulo, tareasConAvances);
 
-      doc.save(`Informe_Acumulado_Enero_${mesesNombres[mes - 1]}_${año}.pdf`);
+      await finalizarYGuardar(
+        doc,
+        yFin,
+        formatoInforme(FORMATOS.informeAcumulado),
+        `Informe_Acumulado_Enero_${mesesNombres[mes - 1]}_${año}.pdf`
+      );
       toast({ title: 'Éxito', description: 'Informe acumulado generado correctamente' });
     } catch (error: any) {
       console.error('Error al generar PDF acumulado:', error);

@@ -36,7 +36,7 @@ T1–T21) se ejecutan con el resultado esperado sobre PostgreSQL 16 local.
 | Mapa de Procesos (personas y planes por eje/macroproceso/proceso) | `/panel/mapa-procesos` | ✅ Código listo |
 | Planes de Acción (Periodo → Proyecto → Estrategia → Actividad → Tarea, bloqueo) | `/panel/planeacion` | ✅ Código listo (heredada, corregida) |
 | Seguimiento (revisión de dirección, bloqueo de avances) | `/panel/seguimiento` | ✅ Código listo (heredada, corregida) |
-| Reportes (ejecución vs. proyectado, PDF y Excel) | `/panel/reportes` | ✅ Código listo (heredada, corregida) |
+| Reportes (ejecución vs. proyectado, PDF y Excel) | `/panel/reportes` | ✅ Código listo (heredada, corregida; PDF con el formato institucional) |
 | Configuración → Usuarios (activar, rol, proceso, reset 2FA, borrar) | `/panel/configuracion/usuarios` | ✅ Código listo — ⚠️ reset 2FA no cierra sesiones (§2) |
 | Configuración → Estructura organizacional (procesos) | `/panel/configuracion/procesos` | ✅ Código listo (16 procesos sembrados) |
 | Configuración → Monitoreo Supabase | `/panel/configuracion/monitoreo` | ✅ Código listo |
@@ -65,6 +65,10 @@ con datos reales): es el siguiente hito.
 - [ ] Activar **pg_cron** (Database → Extensions) **antes** de aplicar `00005`,
       o volver a ejecutar su bloque final después; si no, no hay alertas de
       tareas por vencer.
+- [ ] **Datos de control documental de los PDF** (versión, fecha de aprobación,
+      fecha de revisión, elaborado/revisado/aprobado, firmas): hoy son
+      provisionales (versión 1, 2026-12-15) en `FORMATOS` de
+      `src/lib/formatoInstitucional.ts`; reemplazarlos por los que asigne Calidad.
 - [ ] Logos oficiales: reemplazar `public/Logo_GestiNOVA_Color.svg`,
       `public/Logo_GestiNOVA_Verde.svg` y `public/favicon.svg` (mismos nombres).
 - [ ] Decidir el dominio final (`gestinova.vercel.app` u otro) y ajustar Site

@@ -79,7 +79,8 @@ src/
 │   ├── common/                     # NotificacionesBell (realtime), SessionExpiryNotice, PageMeta
 │   └── RoleGuard.tsx               # Protección de secciones por rol (UX)
 ├── hooks/                          # use-session-expiry, use-debounce, use-mobile, use-toast
-├── lib/                            # mfa, session-policy (8 h), dateUtils, assets (logos), utils
+├── lib/                            # mfa, session-policy (8 h), dateUtils, assets (logos), utils,
+│                                   # formatoInstitucional (plantilla estandarizada de los PDF)
 ├── pages/                          # LoginPage, AuthCallbackPage, CuentaPendientePage, NotFound
 ├── pages/panel/                    # Dashboard, Tareas, MapaProcesos, Planeacion, Seguimiento,
 │                                   # Reportes, Perfil, Seguridad
@@ -201,6 +202,14 @@ aplicarse una sola vez sobre una base vacía.
 - Colores institucionales vía tokens de Tailwind (`src/index.css`): verde
   `#00602F` (`--primary`), naranja `#EE7117`, gris `#525252`. No usar colores sueltos.
 - Logos: siempre desde `src/lib/assets.ts` (`LOGO_URL`, `LOGO_FONDO_URL`).
+- **PDF**: todo PDF nuevo usa `src/lib/formatoInstitucional.ts` (plantilla
+  oficial de COTECNOVA: encabezado con logo, área, título, Versión/Fecha/Página
+  X de Y; bloque FECHA/DEPENDENCIA/RESPONSABLE; firmas; Elaboración y
+  aprobación; Control de cambios). Flujo: `crearDocumento()` →
+  `datosGenerales()` → contenido con `asegurarEspacio()` y `margenTablas`/
+  `estiloTabla` en autoTable → `finalizarYGuardar()`. Los datos de control
+  documental (versión, fecha, firmas) están en `FORMATOS` y son provisionales.
+  "Dependencia" = el proceso; "Responsable" = nombre y cargo del colaborador.
 - Nuevas páginas: crear en `src/pages/panel/`, registrar en `src/routes.tsx`
   con `lazy()`, añadir al arreglo `navItems` de `AppLayout.tsx` con sus `roles` y,
   si aplica, envolver en `RoleGuard` (como las de Configuración).
