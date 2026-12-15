@@ -35,6 +35,3 @@ history/*.json
 /.skills
 /tasks
 package.json.[0-9]*
-
-# Supabase CLI (estado local del proyecto vinculado)
-supabase/.temp/

@@ -76,8 +76,6 @@ export async function enrollTotp(friendlyName = 'GestiNOVA'): Promise<TotpEnroll
 
   const { data, error } = await supabase.auth.mfa.enroll({
     factorType: 'totp',
-    // Nombre que muestra la app autenticadora; sin él Supabase usa la Site URL.
-    issuer: 'GestiNOVA',
     friendlyName: `${friendlyName}-${Date.now()}`,
   });
   if (error) throw error;
