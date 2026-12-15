@@ -98,3 +98,27 @@ RESET ROLE;
 \echo '--- T21: alertas de vencimiento'
 UPDATE tareas_planeacion SET fecha_fin = current_date + 3, fecha_inicio = current_date - 30;
 SELECT generar_alertas_vencimiento(); SELECT generar_alertas_vencimiento();
+
+\echo '--- T22: un usuario no puede cerrar sesiones ajenas -> ERROR permission denied'
+INSERT INTO auth.sessions(user_id) VALUES ('00000000-0000-0000-0000-000000000004'), ('00000000-0000-0000-0000-000000000001');
+SET ROLE authenticated; SELECT as_user('00000000-0000-0000-0000-000000000001');
+SELECT admin_revoke_user_sessions('00000000-0000-0000-0000-000000000004');
+RESET ROLE;
+\echo '--- T22b: service_role sí, y solo las de ese usuario -> queda 1'
+SET ROLE service_role; SELECT admin_revoke_user_sessions('00000000-0000-0000-0000-000000000004'); RESET ROLE;
+SELECT count(*) FROM auth.sessions;
+\echo '--- T23: al borrar un responsable se quita de la tarea compartida -> 1 responsable'
+SELECT set_config('request.jwt.claims','{}',false);
+UPDATE tareas_planeacion SET responsables_ids = ARRAY['00000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000005']::uuid[];
+DELETE FROM auth.users WHERE id='00000000-0000-0000-0000-000000000005';
+SELECT cardinality(responsables_ids) FROM tareas_planeacion;
+\echo '--- T24: se puede borrar al único responsable; la tarea se conserva -> 1'
+DELETE FROM auth.users WHERE id='00000000-0000-0000-0000-000000000004';
+SELECT count(*) FROM tareas_planeacion;
+\echo '--- T24b: guardar solo con la cuenta eliminada -> ERROR Asigna al menos un responsable'
+UPDATE tareas_planeacion SET responsables_ids = responsables_ids;
+\echo '--- T24c: añadir una persona vigente descarta la eliminada -> 1 responsable (rector)'
+UPDATE tareas_planeacion SET responsables_ids = responsables_ids || '00000000-0000-0000-0000-000000000001'::uuid;
+SELECT responsables_ids FROM tareas_planeacion;
+\echo '--- T25: un responsable inexistente nuevo se rechaza -> ERROR'
+UPDATE tareas_planeacion SET responsables_ids = responsables_ids || gen_random_uuid();
