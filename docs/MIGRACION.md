@@ -50,7 +50,7 @@ Financiera y Aprobaciones quedan fuera.
 ```bash
 supabase login
 supabase link --project-ref TU_PROJECT_REF
-supabase db push
+supabase db push --remote
 ```
 
 O bien, en **SQL Editor**, ejecuta en orden los archivos de `supabase/migrations/`:
@@ -63,6 +63,9 @@ O bien, en **SQL Editor**, ejecuta en orden los archivos de `supabase/migrations
 | `00004_calculos_y_reportes` | % de ejecución, % proyectado y funciones de reportes |
 | `00005_notificaciones` | Notificaciones en la app y alerta diaria de tareas por vencer |
 | `00006_monitoreo_keepalive_realtime` | Monitoreo, función `keepalive()` y tiempo real |
+| `00007` y `00008` | Cuentas iniciales: Rector y Admin General |
+| `00009_sesiones_y_responsables` | Cierre de sesiones al restablecer el 2FA y responsables eliminados |
+| `00010_permisos_tablas` | Permisos (`GRANT`) de las tablas; sin ella nadie puede entrar (error `42501`) |
 
 > `00005` programa la alerta diaria con **pg_cron** si la extensión existe. Si
 > aparece el aviso "pg_cron no disponible", actívala en **Database → Extensions →
