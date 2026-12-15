@@ -2,6 +2,7 @@
 // Uso del proyecto frente a los límites del Plan Free y estado del keepalive.
 import { useState, useCallback } from 'react';
 import { supabase } from '@/db/supabase';
+import { errorDeFuncion } from '@/db/api';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -225,8 +226,7 @@ export default function MonitoreoPage() {
         { method: 'GET' }
       );
       if (fnError) {
-        const msg = fnError.message || 'Error al consultar métricas';
-        throw new Error(msg);
+        throw await errorDeFuncion(fnError);
       }
       if (!result) throw new Error('Sin respuesta del servidor');
       setData(result);

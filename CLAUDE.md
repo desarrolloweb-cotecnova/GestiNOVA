@@ -217,7 +217,7 @@ aplicarse una sola vez sobre una base vacía.
 
 ### Base de datos
 - Cada cambio de esquema = **nuevo archivo** `supabase/migrations/000NN_descripcion.sql`
-  (siguiente número libre; el último es `00006`). Nunca editar una migración ya aplicada.
+  (siguiente número libre; el último es `00009`). Nunca editar una migración ya aplicada.
 - Encabezado de comentario que explique problema, decisión y cómo ejecutarla.
 - Las **nuevas** migraciones deben ser idempotentes (`IF NOT EXISTS`,
   `DROP POLICY IF EXISTS` + `CREATE POLICY`, `CREATE OR REPLACE FUNCTION`).
@@ -235,10 +235,9 @@ aplicarse una sola vez sobre una base vacía.
 - Commits en español; estilo Conventional Commits recomendado:
   `feat(modulo): …`, `fix(modulo): …`, `docs: …` (el único commit hasta ahora
   usa un título libre).
-- Trabajo en ramas `claude/<tema>` → Pull Request → merge a la rama por
-  defecto. **No existe `main`:** la rama por defecto del repositorio es
-  `claude/zealous-noether-vqgutj`. Confirmar qué rama despliega Vercel cuando
-  se conecte (por verificar).
+- Ramas `tipo/descripcion-corta` con el mismo tipo del commit (`feat/`, `fix/`,
+  `chore/`, `docs/`, `refactor/`), creadas desde `developer` → Pull Request a
+  `developer` → Pull Request a `main` (rama por defecto y estable).
 - **Nunca** subir `.env` ni secretos (`.env` y `.env.*` están en `.gitignore`,
   salvo `.env.example`).
 
@@ -324,6 +323,7 @@ Todas las RPC de cliente: `REVOKE … FROM PUBLIC, anon` + `GRANT … TO authent
 | `procesos_propagar_nombre` | `procesos` | `procesos_propagar_nombre()` | Propaga un cambio de nombre a los periodos. |
 | `proyectos/estrategias/actividades/tareas_proteger_bloqueo` | las 4 tablas | `proteger_bloqueo()` | Solo Rector/Admin General cambian `bloqueada`; en INSERT de otros roles se fuerza `false`. |
 | `tareas_validar_responsables` | `tareas_planeacion` | `validar_responsables()` | Responsables deben existir en `profiles`; elimina duplicados. |
+| `profiles_quitar_responsable` | `profiles` (AFTER DELETE) | `quitar_responsable_eliminado()` | Quita la cuenta borrada de las tareas con más responsables. |
 | `tareas_notificar_asignacion` | `tareas_planeacion` | `notificar_tarea_asignada()` | Notifica a los responsables nuevos (no al que asigna). |
 | `seguimiento_updated_at` | `seguimiento_tareas` | `set_updated_at()` | `updated_at`. |
 | `seguimiento_derivar_periodo` | `seguimiento_tareas` | `seguimiento_derivar_periodo()` | `mes`/`año` = los de `fecha_avance` (corrige el desfase UTC-5 de Medo). |
@@ -339,8 +339,8 @@ Todas las RPC de cliente: `REVOKE … FROM PUBLIC, anon` + `GRANT … TO authent
 | Función | Qué hace | Quién puede |
 |---|---|---|
 | `delete-user` | Borra el usuario de Auth (cascada a `profiles` y `notificaciones`); no a sí mismo. Body: `{ userId }`. | `rector`/`admin`, activo, con AAL2 |
-| `reset-user-mfa` | Borra los factores TOTP del usuario e intenta cerrar sus sesiones con la RPC `admin_revoke_user_sessions` (**esa función no existe en las migraciones**, ver HANDOFF.md). Body: `{ userId }`. | `rector`/`admin`, activo, con AAL2 |
-| `supabase-monitor` | Llama a las `monitor_get_*` con service_role y devuelve métricas frente a los límites del plan Free. | `rector`/`admin`, activo (**no** comprueba AAL2, ver HANDOFF.md) |
+| `reset-user-mfa` | Borra los factores TOTP del usuario e cierra sus sesiones con la RPC `admin_revoke_user_sessions` (00009). Body: `{ userId }`. | `rector`/`admin`, activo, con AAL2 |
+| `supabase-monitor` | Llama a las `monitor_get_*` con service_role y devuelve métricas frente a los límites del plan Free. | `rector`/`admin`, activo, con AAL2 |
 
 Solo usan las variables que Supabase inyecta (`SUPABASE_URL`,
 `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`).

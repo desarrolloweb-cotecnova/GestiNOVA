@@ -1,6 +1,7 @@
 // Capa de datos de GestiNOVA — Desarrollo Institucional.
 // Todas las consultas pasan por RLS en Supabase: lo que el usuario no tiene
 // permitido simplemente no se devuelve o se rechaza en el servidor.
+import { FunctionsHttpError } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import type { Notificacion, Profile, Proceso, UserRole } from '@/types/types';
 
@@ -39,6 +40,18 @@ export const getPerfilesBasicos = async (ids: string[]): Promise<Record<string, 
   const mapa: Record<string, PerfilBasico> = {};
   (data || []).forEach((p: PerfilBasico) => { mapa[p.id] = p; });
   return mapa;
+};
+
+/**
+ * Error legible de una Edge Function. Ante un 4xx/5xx supabase-js solo dice
+ * "non-2xx status code"; el motivo real viene en el cuerpo de la respuesta.
+ */
+export const errorDeFuncion = async (error: Error): Promise<Error> => {
+  if (error instanceof FunctionsHttpError) {
+    const cuerpo = await (error.context as Response).json().catch(() => null);
+    if (cuerpo?.error) return new Error(cuerpo.error);
+  }
+  return error;
 };
 
 // ============================================
@@ -93,14 +106,14 @@ export const updateUsuarioAdmin = async (
 /** Elimina la cuenta (Edge Function con service_role). */
 export const deleteUsuario = async (userId: string) => {
   const { data, error } = await supabase.functions.invoke('delete-user', { body: { userId } });
-  if (error) throw error;
+  if (error) throw await errorDeFuncion(error);
   if (data?.error) throw new Error(data.error);
 };
 
 /** Restablece el doble factor de un usuario (Edge Function). */
 export const resetMfaUsuario = async (userId: string) => {
   const { data, error } = await supabase.functions.invoke('reset-user-mfa', { body: { userId } });
-  if (error) throw error;
+  if (error) throw await errorDeFuncion(error);
   if (data?.error) throw new Error(data.error);
 };
 
@@ -1050,16 +1063,18 @@ export const getReporteCompletoParaExcel = async (
   const ejecucionesPorProyecto: Record<string, { ejecucion: number; proyectado: number }> = {};
   await Promise.all(
     (proyectos || []).map(async (proyecto: any) => {
-      try {
-        const { data: ejData } = await supabase.rpc('calcular_ejecucion_proyecto', {
-          p_proyecto_id: proyecto.id,
-          p_año: año,
-          p_mes: mes,
-        });
-        ejecucionesPorProyecto[proyecto.id] = { ejecucion: ejData || 0, proyectado: 0 };
-      } catch {
-        ejecucionesPorProyecto[proyecto.id] = { ejecucion: 0, proyectado: 0 };
-      }
+      const params = { p_proyecto_id: proyecto.id, p_año: año, p_mes: mes };
+      const [ejecucion, proyectado] = await Promise.all([
+        supabase.rpc('calcular_ejecucion_proyecto', params),
+        supabase.rpc('calcular_proyectado_proyecto', params),
+      ]);
+      // Mejor fallar que exportar un 0 % que no es real.
+      if (ejecucion.error) throw ejecucion.error;
+      if (proyectado.error) throw proyectado.error;
+      ejecucionesPorProyecto[proyecto.id] = {
+        ejecucion: Number(ejecucion.data) || 0,
+        proyectado: Number(proyectado.data) || 0,
+      };
     })
   );
 
@@ -1099,16 +1114,13 @@ export const getReporteCompletoParaExcel = async (
   const ejecucionPorTarea: Record<string, number> = {};
   await Promise.all(
     (tareas || []).map(async (tarea: any) => {
-      try {
-        const { data: ejData } = await supabase.rpc('calcular_ejecucion_tarea', {
-          p_tarea_id: tarea.id,
-          p_año: año,
-          p_mes: mes,
-        });
-        ejecucionPorTarea[tarea.id] = ejData || 0;
-      } catch {
-        ejecucionPorTarea[tarea.id] = 0;
-      }
+      const { data: ejData, error: ejErr } = await supabase.rpc('calcular_ejecucion_tarea', {
+        p_tarea_id: tarea.id,
+        p_año: año,
+        p_mes: mes,
+      });
+      if (ejErr) throw ejErr;
+      ejecucionPorTarea[tarea.id] = Number(ejData) || 0;
     })
   );
 

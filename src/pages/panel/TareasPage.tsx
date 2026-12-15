@@ -157,7 +157,9 @@ export default function TareasPage() {
           .select('tarea_id, medicion_avance')
           .in('tarea_id', tareaIds);
 
-        if (!progressError && progressData) {
+        // Sin los avances la pantalla mostraría 0 % y permitiría pasar de 100 %.
+        if (progressError) throw progressError;
+        if (progressData) {
           // Calcular porcentaje acumulado por tarea
           progressData.forEach((record: any) => {
             if (!progressMap[record.tarea_id]) {
@@ -202,6 +204,11 @@ export default function TareasPage() {
       setTareas(tareasTransformadas);
     } catch (error: any) {
       console.error('Error al cargar tareas asignadas:', error);
+      toast({
+        title: 'Error',
+        description: error.message || 'No se pudieron cargar tus tareas',
+        variant: 'destructive',
+      });
     } finally {
       setLoading(false);
     }

@@ -71,7 +71,7 @@ con datos reales): es el siguiente hito.
       URL / Redirect URLs de Supabase Auth.
 
 ### Código / deuda técnica
-- [ ] **`reset-user-mfa` llama a la RPC `admin_revoke_user_sessions`, que no
+- [x] *(Corregido en `00009`.)* **`reset-user-mfa` llama a la RPC `admin_revoke_user_sessions`, que no
       existe en las migraciones de GestiNOVA** (el comentario del código cita
       "la migración 00033", que es de otro proyecto NOVA). Hoy el error se
       registra como advertencia y el 2FA se borra, pero **las sesiones AAL2
@@ -79,10 +79,10 @@ con datos reales): es el siguiente hito.
       función (borrar de `auth.sessions`/`auth.refresh_tokens` del usuario,
       SECURITY DEFINER, EXECUTE solo para `service_role`), tomando como
       referencia la de CampusNOVA.
-- [ ] **`supabase-monitor` no comprueba AAL2** (`delete-user` y
+- [x] *(Corregido; falta volver a desplegar la función.)* **`supabase-monitor` no comprueba AAL2** (`delete-user` y
       `reset-user-mfa` sí): un Rector/Admin con sesión sin segundo factor
       podría ver las métricas. Añadir la misma comprobación del claim `aal`.
-- [ ] Al borrar un usuario, su `uuid` queda en `tareas_planeacion.responsables_ids`
+- [x] *(Corregido en `00009`.)* Al borrar un usuario, su `uuid` queda en `tareas_planeacion.responsables_ids`
       (los arrays no tienen FK). El trigger `validar_responsables` rechazará la
       siguiente edición de responsables de esa tarea mientras siga incluido.
       Valorar limpiarlo en `delete-user` o con un trigger.
