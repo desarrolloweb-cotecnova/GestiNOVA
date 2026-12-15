@@ -217,13 +217,16 @@ aplicarse una sola vez sobre una base vacía.
 
 ### Base de datos
 - Cada cambio de esquema = **nuevo archivo** `supabase/migrations/000NN_descripcion.sql`
-  (siguiente número libre; el último es `00009`). Nunca editar una migración ya aplicada.
+  (siguiente número libre; el último es `00010`). Nunca editar una migración ya aplicada.
 - Encabezado de comentario que explique problema, decisión y cómo ejecutarla.
 - Las **nuevas** migraciones deben ser idempotentes (`IF NOT EXISTS`,
   `DROP POLICY IF EXISTS` + `CREATE POLICY`, `CREATE OR REPLACE FUNCTION`).
 - Toda tabla nueva: `ENABLE ROW LEVEL SECURITY` + políticas explícitas
   `TO authenticated` que pasen por `usuario_activo()` / `tiene_rol()` /
   `es_acceso_total()` / `es_planeador()` (así se hereda la exigencia de AAL2).
+- Toda tabla o vista nueva lleva su `GRANT` explícito a `authenticated` y
+  `service_role` (ver `00010`): los proyectos nuevos de Supabase no dan permisos por
+  defecto y sin él todo falla con `42501 permission denied`. Nunca a `anon`.
 - Roles como `text` con `CHECK`, **no** como enum de Postgres. Si se añade un
   rol: `CHECK` de `profiles.role`, `UserRole` en `types.ts` y funciones de autorización.
 - Funciones SECURITY DEFINER: `SET search_path = public` y `REVOKE … FROM

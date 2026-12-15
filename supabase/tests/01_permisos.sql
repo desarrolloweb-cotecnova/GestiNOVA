@@ -82,7 +82,7 @@ SELECT * FROM get_proceso_ejecucion_reporte(2027,3);
 SELECT as_user('00000000-0000-0000-0000-000000000004');
 SELECT tipo, titulo FROM notificaciones ORDER BY created_at;
 RESET ROLE;
-\echo '--- T19: anon'
+\echo '--- T19: anon solo ejecuta keepalive; lo demás -> ERROR permission denied'
 SET ROLE anon;
 SELECT set_config('request.jwt.claims','{"role":"anon"}',false);
 SELECT keepalive();
@@ -122,3 +122,12 @@ UPDATE tareas_planeacion SET responsables_ids = responsables_ids || '00000000-00
 SELECT responsables_ids FROM tareas_planeacion;
 \echo '--- T25: un responsable inexistente nuevo se rechaza -> ERROR'
 UPDATE tareas_planeacion SET responsables_ids = responsables_ids || gen_random_uuid();
+\echo '--- T26: permisos de authenticated (perfil y notificaciones sin INSERT; vista solo lectura)'
+SELECT table_name, string_agg(left(privilege_type, 1), '' ORDER BY privilege_type) AS permisos
+FROM information_schema.role_table_grants
+WHERE table_schema = 'public' AND grantee = 'authenticated' GROUP BY table_name ORDER BY table_name;
+\echo '--- T26b: anon no tiene permiso sobre ninguna tabla -> 0'
+SELECT count(*) FROM information_schema.role_table_grants WHERE table_schema = 'public' AND grantee = 'anon';
+\echo '--- T27: el usuario lee su perfil por la vista (lo primero que hace la app al entrar) -> 1'
+SET ROLE authenticated; SELECT as_user('00000000-0000-0000-0000-000000000009', 'aal1');
+SELECT count(*) FROM perfiles_detalle; RESET ROLE;
