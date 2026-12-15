@@ -9,4 +9,5 @@ CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT coales
 CREATE TABLE storage.objects (id uuid, bucket_id text, metadata jsonb); CREATE TABLE storage.buckets (name text, public bool);
 GRANT USAGE ON SCHEMA auth, storage, public TO anon, authenticated, service_role;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA auth TO anon, authenticated;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role;
+-- Sin permisos por defecto sobre las tablas, como en los proyectos nuevos de
+-- Supabase: si a una migración le falta su GRANT, las pruebas lo detectan.
