@@ -93,7 +93,7 @@ export default function RegistroAvanceDialog({
     if (open && tareaId) {
       loadData();
     }
-  }, [open, tareaId, año]);
+  }, [open, tareaId, periodoId]);
 
   const loadData = async () => {
     try {
@@ -103,14 +103,13 @@ export default function RegistroAvanceDialog({
       const tarea = await api.getTareaById(tareaId);
       setTareaInfo(tarea);
       
-      // Extraer año del periodo si está disponible
-      if (periodoId) {
-        const periodo = await api.getPeriodoById(periodoId);
-        setAño(periodo.año);
-      }
+      // Año del plan. Se usa en esta misma carga: si solo se guardara en el
+      // estado, la consulta saldría antes con el año anterior.
+      const añoPlan = periodoId ? (await api.getPeriodoById(periodoId)).año : año;
+      setAño(añoPlan);
       
       // Cargar seguimientos
-      const allSeguimientos = await api.getSeguimientoByTarea(tareaId, año);
+      const allSeguimientos = await api.getSeguimientoByTarea(tareaId, añoPlan);
       
       // Ordenar por fecha (más antiguo primero)
       const sortedSeguimientos = allSeguimientos.sort((a: SeguimientoTarea, b: SeguimientoTarea) => 
