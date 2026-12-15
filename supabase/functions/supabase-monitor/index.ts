@@ -1,6 +1,6 @@
 // Edge Function: supabase-monitor
 // Devuelve métricas de uso de Supabase (DB, Auth, Storage, conexiones)
-// Acceso: cualquier usuario autenticado con perfil activo en GestiNOVA
+// Acceso: solo Rector o Admin General activo y con doble factor (AAL2)
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const corsHeaders = {
@@ -9,20 +9,33 @@ const corsHeaders = {
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
 };
 
+/** Lee el claim `aal` del JWT (ya validado por auth.getUser). */
+function jwtAal(jwt: string): string {
+  try {
+    const payload = JSON.parse(atob(jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return String(payload.aal ?? '');
+  } catch {
+    return '';
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
   }
 
   try {
+    const authHeader = req.headers.get('Authorization') ?? '';
+    const jwt = authHeader.replace('Bearer ', '').trim();
+
     // Verificar sesión con anon key + JWT del usuario
     const anonClient = createClient(
       Deno.env.get('SUPABASE_URL')!,
       Deno.env.get('SUPABASE_ANON_KEY')!,
-      { global: { headers: { Authorization: req.headers.get('Authorization')! } } }
+      { global: { headers: { Authorization: authHeader } } }
     );
 
-    const { data: { user }, error: authError } = await anonClient.auth.getUser();
+    const { data: { user }, error: authError } = await anonClient.auth.getUser(jwt);
     if (authError || !user) {
       return new Response(JSON.stringify({ error: 'No autorizado' }), {
         status: 401,
@@ -44,8 +57,8 @@ Deno.serve(async (req) => {
       });
     }
 
-    if (!profile.activo || !['admin', 'rector'].includes(profile.role)) {
-      return new Response(JSON.stringify({ error: 'Solo el Rector o el Admin General pueden ver el monitoreo' }), {
+    if (!profile.activo || jwtAal(jwt) !== 'aal2' || !['admin', 'rector'].includes(profile.role)) {
+      return new Response(JSON.stringify({ error: 'Solo el Rector o el Admin General, con doble factor, pueden ver el monitoreo' }), {
         status: 403,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });

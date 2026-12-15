@@ -127,7 +127,7 @@ Deno.serve(async (req: Request) => {
     // 5. Cerrar sus sesiones: siguen elevadas a AAL2 y mantendrían el acceso
     //    pese al restablecimiento. `auth.admin.signOut()` no sirve aquí porque
     //    recibe el JWT del propio usuario, no un userId, y el esquema `auth` no
-    //    está expuesto por PostgREST: de ahí la función de la migración 00033.
+    //    está expuesto por PostgREST: de ahí la función de la migración 00009.
     const { error: revokeErr } = await supabaseAdmin.rpc('admin_revoke_user_sessions', {
       target_user_id: targetId,
     });

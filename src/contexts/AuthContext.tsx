@@ -14,6 +14,39 @@ import {
 
 const DOMINIO = '@cotecnova.edu.co';
 
+/**
+ * Modo de desarrollo SIN login: solo en `pnpm dev` y con VITE_DISABLE_AUTH=true
+ * en .env. Entra con un usuario ficticio de rol admin para revisar los módulos.
+ * En producción (build) nunca se activa.
+ */
+export const AUTH_DISABLED =
+  import.meta.env.DEV && import.meta.env.VITE_DISABLE_AUTH === 'true';
+
+const DEV_USER = {
+  id: '00000000-0000-0000-0000-000000000000',
+  email: `desarrollo${DOMINIO}`,
+  app_metadata: {},
+  user_metadata: {},
+  aud: 'authenticated',
+  created_at: new Date(0).toISOString(),
+} as unknown as User;
+
+const DEV_PROFILE: Profile = {
+  id: DEV_USER.id,
+  email: `desarrollo${DOMINIO}`,
+  nombre_completo: 'Usuario de desarrollo',
+  cargo: null,
+  proceso_id: null,
+  avatar_url: null,
+  role: 'admin',
+  activo: true,
+  created_at: new Date(0).toISOString(),
+  updated_at: new Date(0).toISOString(),
+  proceso: null,
+  macroproceso: null,
+  eje: null,
+};
+
 /** Perfil con eje / macroproceso / proceso (vista `perfiles_detalle`). */
 export async function getProfile(userId: string): Promise<Profile | null> {
   const { data, error } = await supabase
@@ -54,9 +87,9 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState<User | null>(AUTH_DISABLED ? DEV_USER : null);
+  const [profile, setProfile] = useState<Profile | null>(AUTH_DISABLED ? DEV_PROFILE : null);
+  const [loading, setLoading] = useState(!AUTH_DISABLED);
   const [sessionExpiresAt, setSessionExpiresAt] = useState<number | null>(null);
 
   // Evita recargas duplicadas cuando onAuthStateChange se dispara varias veces
@@ -74,9 +107,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     window.location.replace(`/login?${SESSION_EXPIRED_PARAM}=1`);
   }, []);
 
-  useSessionExpiry(user, expireSession);
+  useSessionExpiry(AUTH_DISABLED ? null : user, expireSession);
 
   const refreshProfile = useCallback(async () => {
+    if (AUTH_DISABLED) return;
     if (!user) {
       setProfile(null);
       return;
@@ -85,6 +119,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [user]);
 
   useEffect(() => {
+    if (AUTH_DISABLED) return;
     // onAuthStateChange dispara INITIAL_SESSION de inmediato con la sesión actual.
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       const sessionUser: User | null = session?.user ?? null;
