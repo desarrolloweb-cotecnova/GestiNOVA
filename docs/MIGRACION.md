@@ -21,7 +21,7 @@ Financiera y Aprobaciones quedan fuera.
 | Frontend (Vite/React) | Vercel | Importar el repo y poner 2 variables de entorno |
 | Base de datos + permisos (RLS) | Supabase | Aplicar las 6 migraciones |
 | Autenticación | Supabase Auth + Google OAuth | Activar Google y MFA (TOTP) |
-| Funciones del servidor | Supabase Edge Functions | Desplegar 3 funciones |
+| Funciones del servidor | Supabase Edge Functions | Desplegar 2 funciones |
 | Notificaciones | Base de datos (triggers + `pg_cron`) | Nada: lo crean las migraciones |
 | Keepalive | Vercel Cron + GitHub Actions | Configurar 2 secrets en GitHub |
 
@@ -71,7 +71,7 @@ O bien, en **SQL Editor**, ejecuta en orden los archivos de `supabase/migrations
 ## 4. Desplegar las Edge Functions
 
 ```bash
-supabase functions deploy delete-user reset-user-mfa supabase-monitor
+supabase functions deploy delete-user reset-user-mfa
 ```
 
 No necesitan secrets adicionales: `SUPABASE_URL`, `SUPABASE_ANON_KEY` y
@@ -81,9 +81,8 @@ No necesitan secrets adicionales: `SUPABASE_URL`, `SUPABASE_ANON_KEY` y
 | --- | --- |
 | `delete-user` | Eliminar una cuenta (Configuración → Usuarios) |
 | `reset-user-mfa` | Restablecer el doble factor de alguien que perdió el celular |
-| `supabase-monitor` | Pantalla de Monitoreo (uso frente a límites del plan Free) |
 
-Las tres exigen que quien llama sea **Rector o Admin General**, activo y con doble factor.
+Las dos exigen que quien llama sea **Rector o Admin General**, activo y con doble factor.
 
 ## 5. Autenticación
 
@@ -147,7 +146,7 @@ where email = 'rector@cotecnova.edu.co';
 
 - [ ] Las 6 migraciones aplicadas sin errores; RLS activo en todas las tablas.
 - [ ] Google activo, Email desactivado, TOTP activo.
-- [ ] 3 Edge Functions desplegadas.
+- [ ] 2 Edge Functions desplegadas.
 - [ ] Variables de entorno en Vercel y despliegue correcto.
 - [ ] Primer Rector activado por SQL.
 - [ ] Crear el primer periodo 2027 en **Planes de Acción → Nuevo Periodo**.

@@ -24,7 +24,7 @@ Institucional (sin Talento Humano, Financiera ni Aprobaciones).
 | Planes de Acción | Rector, Admin General, Admin DI (todo); Líder de proceso (tareas de su proceso) |
 | Seguimiento | Rector y Admin General: revisión de dirección y bloqueo de avances |
 | Reportes | Rector, Admin General, Admin DI y Líderes: ejecución vs. proyectado, PDF y Excel |
-| Configuración | Rector y Admin General: usuarios, estructura organizacional, monitoreo |
+| Configuración | Rector y Admin General: usuarios, estructura organizacional |
 
 ## Roles
 
@@ -60,7 +60,7 @@ src/
 └── routes.tsx
 supabase/
 ├── migrations/   6 migraciones consolidadas (solo DI)
-├── functions/    delete-user, reset-user-mfa, supabase-monitor
+├── functions/    delete-user, reset-user-mfa
 └── tests/        pruebas de permisos sobre PostgreSQL local
 api/keepalive.js  Vercel Cron para que Supabase no se pause
 docs/             MIGRACION.md (puesta en marcha) y REVISION_CODIGO.md

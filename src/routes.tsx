@@ -14,7 +14,6 @@ const SeguimientoPage = lazy(() => import('./pages/panel/SeguimientoPage'));
 const ReportesPage = lazy(() => import('./pages/panel/ReportesPage'));
 const UsuariosPage = lazy(() => import('./pages/panel/configuracion/UsuariosPage'));
 const ProcesosPage = lazy(() => import('./pages/panel/configuracion/ProcesosPage'));
-const MonitoreoPage = lazy(() => import('./pages/panel/configuracion/MonitoreoPage'));
 const PerfilPage = lazy(() => import('./pages/panel/PerfilPage'));
 const SeguridadPage = lazy(() => import('./pages/panel/SeguridadPage'));
 
@@ -45,7 +44,6 @@ export const panelRoutes: RouteConfig[] = [
   { name: 'Configuración', path: '/panel/configuracion', element: <Navigate to="/panel/configuracion/usuarios" replace /> },
   { name: 'Usuarios', path: '/panel/configuracion/usuarios', element: config(<UsuariosPage />) },
   { name: 'Estructura organizacional', path: '/panel/configuracion/procesos', element: config(<ProcesosPage />) },
-  { name: 'Monitoreo Supabase', path: '/panel/configuracion/monitoreo', element: config(<MonitoreoPage />) },
   { name: 'Mi Perfil', path: '/panel/perfil', element: <PerfilPage /> },
   { name: 'Verificación en dos pasos', path: '/panel/seguridad', element: <SeguridadPage /> },
 ];

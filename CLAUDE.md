@@ -83,11 +83,11 @@ src/
 ├── pages/                          # LoginPage, AuthCallbackPage, CuentaPendientePage, NotFound
 ├── pages/panel/                    # Dashboard, Tareas, MapaProcesos, Planeacion, Seguimiento,
 │                                   # Reportes, Perfil, Seguridad
-├── pages/panel/configuracion/      # Usuarios, Procesos (estructura organizacional), Monitoreo
+├── pages/panel/configuracion/      # Usuarios, Procesos (estructura organizacional)
 └── types/types.ts                  # UserRole, Profile y constantes de roles
 supabase/
 ├── migrations/   # 00001…00006 — migraciones consolidadas (fuente de verdad del esquema)
-├── functions/    # delete-user, reset-user-mfa, supabase-monitor (Deno)
+├── functions/    # delete-user, reset-user-mfa (Deno)
 ├── tests/        # Pruebas de permisos sobre PostgreSQL local (stub de Supabase + casos T1–T21)
 └── config.toml   # Mínimo: confirmaciones de email/teléfono desactivadas (sin project_id)
 api/keepalive.js  # Función de Vercel (Vercel Cron) que llama a rpc/keepalive
@@ -179,7 +179,7 @@ supabase db push
 ```
 
 ```bash
-supabase functions deploy delete-user reset-user-mfa supabase-monitor
+supabase functions deploy delete-user reset-user-mfa
 ```
 
 Alternativa a `db push`: pegar las migraciones en orden en Supabase → SQL Editor.
@@ -194,7 +194,7 @@ aplicarse una sola vez sobre una base vacía.
 ### Código
 - TypeScript + componentes funcionales con hooks. Alias `@/` → `src/`.
 - **Todas las consultas a Supabase van en `src/db/api.ts`**, no sueltas en las
-  páginas (excepción: `MonitoreoPage` invoca `supabase-monitor` directamente y
+  páginas (excepción:
   `NotificacionesBell` abre el canal realtime).
 - UI con componentes de `@/components/ui` (shadcn). Notificaciones con `toast`
   de `sonner`. Iconos de `lucide-react`.
@@ -307,7 +307,7 @@ Jerarquía: **Periodo (proceso + año) → Proyecto → Estrategia → Actividad
 | `get_estrategias_by_proyecto_reporte(p_proyecto_id, p_año, p_mes)` | INVOKER | Estrategias de un proyecto. |
 | `get_seguimientos_completo_excel(p_año)` | INVOKER | Detalle plano para el Excel de reportes. |
 | `generar_alertas_vencimiento()` | DEFINER | Crea notificaciones de tareas que vencen en ≤ 7 días con < 100 %. Sin EXECUTE para clientes; la ejecuta pg_cron. |
-| `monitor_get_db_size/table_sizes/active_connections/auth_users_count/storage_stats/buckets()` | DEFINER | Métricas; **solo `service_role`** (Edge Function `supabase-monitor`). |
+| `monitor_get_db_size/table_sizes/active_connections/auth_users_count/storage_stats/buckets()` | DEFINER | Métricas; **solo `service_role`**. Sin uso: la pantalla de Monitoreo se retiró. |
 | `keepalive()` | INVOKER | Devuelve `true`; ejecutable por `anon` (keepalive externo). |
 
 Todas las RPC de cliente: `REVOKE … FROM PUBLIC, anon` + `GRANT … TO authenticated`.
@@ -340,7 +340,6 @@ Todas las RPC de cliente: `REVOKE … FROM PUBLIC, anon` + `GRANT … TO authent
 |---|---|---|
 | `delete-user` | Borra el usuario de Auth (cascada a `profiles` y `notificaciones`); no a sí mismo. Body: `{ userId }`. | `rector`/`admin`, activo, con AAL2 |
 | `reset-user-mfa` | Borra los factores TOTP del usuario e cierra sus sesiones con la RPC `admin_revoke_user_sessions` (00009). Body: `{ userId }`. | `rector`/`admin`, activo, con AAL2 |
-| `supabase-monitor` | Llama a las `monitor_get_*` con service_role y devuelve métricas frente a los límites del plan Free. | `rector`/`admin`, activo, con AAL2 |
 
 Solo usan las variables que Supabase inyecta (`SUPABASE_URL`,
 `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`).
