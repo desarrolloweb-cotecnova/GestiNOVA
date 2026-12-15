@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { MfaEnrollCard } from '@/components/auth/MfaEnrollCard';
 import { MfaVerifyCard } from '@/components/auth/MfaVerifyCard';
-import { useAuth } from '@/contexts/AuthContext';
+import { AUTH_DISABLED, useAuth } from '@/contexts/AuthContext';
 import { getMfaState, type MfaState } from '@/lib/mfa';
 
 // Caché en memoria: una vez confirmado AAL2 para un usuario, no revalidamos en
@@ -19,6 +19,11 @@ export function markMfaSatisfied(uid: string | null) {
 }
 
 export function MfaGuard({ children }: { children: React.ReactNode }) {
+  if (AUTH_DISABLED) return <>{children}</>;
+  return <MfaGuardInner>{children}</MfaGuardInner>;
+}
+
+function MfaGuardInner({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const uid = user?.id ?? null;
   const [state, setState] = useState<MfaState | 'loading'>(
