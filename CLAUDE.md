@@ -86,7 +86,7 @@ src/
 ├── pages/panel/configuracion/      # Usuarios, Procesos (estructura organizacional), Monitoreo
 └── types/types.ts                  # UserRole, Profile y constantes de roles
 supabase/
-├── migrations/   # 00001…00006 — migraciones consolidadas (fuente de verdad del esquema)
+├── migrations/   # 00001…00012 — fuente de verdad del esquema (00001–00006 consolidadas; 00007+ incrementales e idempotentes)
 ├── functions/    # delete-user, reset-user-mfa, supabase-monitor (Deno)
 ├── tests/        # Pruebas de permisos sobre PostgreSQL local (stub de Supabase + casos T1–T21)
 └── config.toml   # Mínimo: confirmaciones de email/teléfono desactivadas (sin project_id)
@@ -217,7 +217,7 @@ aplicarse una sola vez sobre una base vacía.
 
 ### Base de datos
 - Cada cambio de esquema = **nuevo archivo** `supabase/migrations/000NN_descripcion.sql`
-  (siguiente número libre; el último es `00010`). Nunca editar una migración ya aplicada.
+  (siguiente número libre; el último es `00012`). Nunca editar una migración ya aplicada.
 - Encabezado de comentario que explique problema, decisión y cómo ejecutarla.
 - Las **nuevas** migraciones deben ser idempotentes (`IF NOT EXISTS`,
   `DROP POLICY IF EXISTS` + `CREATE POLICY`, `CREATE OR REPLACE FUNCTION`).
@@ -269,7 +269,31 @@ Jerarquía: **Periodo (proceso + año) → Proyecto → Estrategia → Actividad
 | `proyectos_planeacion` | `periodo_id`, `nombre`, `ponderacion` (0–100), `bloqueada`. |
 | `estrategias_planeacion` | `proyecto_id`, `nombre`, `ponderacion`, `resultado_esperado`, `bloqueada`. |
 | `actividades_planeacion` | `estrategia_id`, `descripcion`, `meta`, `ponderacion`, `bloqueada`. |
-| `tareas_planeacion` | `actividad_id`, `descripcion`, `objetivo`, `meta`, `responsables_ids uuid[]` (≥ 1, índice GIN), `recursos`, `fecha_inicio`, `fecha_fin` (≥ inicio), `bloqueada`. |
+| `tareas_planeacion` | `actividad_id`, `descripcion`, `objetivo`, `meta`, `responsables_ids uuid[]` (≥ 1, índice GIN), `recursos`, `fecha_inicio`, `fecha_fin` (≥ inicio), `meses integer[]` (00012), `bloqueada`. |
+
+**Meses programados (00012).** `tareas_planeacion.meses` (1–12, NOT NULL, ≥ 1) son los meses del año
+del plan en que se ejecuta la tarea; de ahí sale el % proyectado. Las fechas se conservan (vencimientos,
+notificaciones, orden) pero se **derivan** de los meses: primer día del primer mes y último día del
+último (trigger `tareas_sincronizar_meses`). Si un cliente solo envía fechas, los meses se deducen de
+ellas (`meses_de_fechas`), así que el frontend anterior sigue funcionando.
+
+### Planes operativos (00011)
+Formato único para los planes que se siguen mes a mes (relacionamiento con grupos de interés,
+fortalecimiento del SGC, tratamiento de riesgos…). Lo que cambia entre fuentes son tres datos de la
+tarea (origen, detalle, clasificación) cuyos **títulos los define el tipo de plan**: una fuente nueva es
+una fila en `tipos_plan_operativo`, no otra tabla ni otra pantalla. Independientes de la jerarquía de
+planes de acción.
+
+| Tabla | Columnas clave |
+|---|---|
+| `tipos_plan_operativo` | `nombre` (UNIQUE), `etiqueta_origen`, `etiqueta_detalle`, `clasificaciones text[]` (vacío = el campo no se muestra), `activo`. Sembrada con 3 tipos: Relacionamiento Grupos de Interés, Fortalecimiento SGC y Gestión y Tratamiento de Riesgos. |
+| `planes_operativos` | `tipo_id` (RESTRICT), `proceso_id` (RESTRICT), `nombre`, `objetivo`, `año` (2020–2100), `responsable_id → profiles` (obligatorio al crear; SET NULL si se borra la cuenta), `bloqueado`, `created_by`. Sin UNIQUE por proceso y año: un proceso puede tener varios. |
+| `tareas_operativas` | `plan_id` (CASCADE), `origen`, `clasificacion`, `detalle`, `descripcion`, `meta`, `indicador`, `recursos`, `responsables_ids uuid[]` (≥ 1, GIN), `meses integer[]` (1–12, sin repetir y ordenados por trigger). |
+| `avances_operativos` | `tarea_id` (CASCADE), `mes`, `porcentaje` (0–100, lo ejecutado **en** el mes, no el acumulado; 0 deja constancia de un mes sin avance), `descripcion`, `evidencia` (solo `http(s)://`), `observaciones`, `created_by`. **UNIQUE (`tarea_id`, `mes`)**; la suma de los avances de una tarea no puede pasar de 100 (trigger con bloqueo de fila). |
+
+Cálculos (nadie los digita): % esperado de la tarea = meses programados hasta el corte ÷ meses
+programados; ejecución de la tarea = suma de sus avances (tope 100); del plan = promedio simple de sus
+tareas. Tarea **atrasada** = esperado > 0 y ejecutado < 50 % del esperado (umbral de los Excel).
 
 ### Seguimiento (00003)
 | Tabla | Columnas clave |
@@ -303,12 +327,20 @@ Jerarquía: **Periodo (proceso + año) → Proyecto → Estrategia → Actividad
 | `toggle_bloqueo_seguimiento(id, bool)` | INVOKER | Bloquear un avance; solo Rector/Admin General. |
 | `calcular_ejecucion_tarea/actividad/estrategia/proyecto/proceso(id, p_año, p_mes=12)` | INVOKER | Tarea = suma de avances del año hasta el mes (tope 100); actividad = promedio simple; estrategia/proyecto/proceso = promedio ponderado. |
 | `calcular_total_mensual_tarea(tarea, mes, año)`, `calcular_total_mensual(actividad, mes, año)` | INVOKER | Total registrado en un mes. |
-| `porcentaje_proyectado(inicio, fin, año, mes)` | IMMUTABLE | % de días transcurridos al último día del mes de corte. |
-| `calcular_proyectado_estrategia/proyecto/proceso(id, p_año, p_mes)` | INVOKER | Proyectado entre la primera `fecha_inicio` y la última `fecha_fin`. |
+| `esperado_tarea_operativa(meses[], mes)` | IMMUTABLE | **Única fórmula del proyectado** (00011): meses programados ≤ corte ÷ meses programados × 100. La usan los planes operativos y los de acción. |
+| `calcular_proyectado_actividad(id, p_año, p_mes)` | INVOKER | (00012) Promedio simple del esperado de sus tareas. Año posterior al del plan = 12; anterior = 0. |
+| `calcular_proyectado_estrategia/proyecto/proceso(id, p_año, p_mes)` | INVOKER | (00012) Promedio **ponderado**, igual que la ejecución. Antes (00004) era por días entre la primera `fecha_inicio` y la última `fecha_fin`; `porcentaje_proyectado` se eliminó. |
+| `meses_de_fechas(inicio, fin, año)` | IMMUTABLE | (00012) Meses del año que toca un rango; si queda fuera del año, enero o diciembre. Sin EXECUTE para clientes. |
 | `get_proceso_ejecucion_reporte(p_año, p_mes)` | INVOKER | Ejecución y proyectado por proceso. |
 | `get_proyectos_by_proceso(p_proceso_nombre, p_año, p_mes)` | INVOKER | Proyectos de un proceso (por **nombre**). |
 | `get_estrategias_by_proyecto_reporte(p_proyecto_id, p_año, p_mes)` | INVOKER | Estrategias de un proyecto. |
-| `get_seguimientos_completo_excel(p_año)` | INVOKER | Detalle plano para el Excel de reportes. |
+| `get_seguimientos_completo_excel(p_año)` | INVOKER | Detalle plano para el Excel de reportes (00012 añade la columna `meses`). |
+| `es_rector()` | INVOKER | (00011) Solo `rector`; el Admin General **no** lo equipara. |
+| `puede_crear_plan_operativo(proceso)` | INVOKER | Planeador, o `lider` de ese proceso. |
+| `puede_gestionar_plan_operativo(proceso, responsable)` | INVOKER | Lo anterior, o el responsable del plan. |
+| `puede_editar_tareas_operativas(plan)` | DEFINER | Quien gestiona el plan, si no está bloqueado. |
+| `puede_registrar_avance_operativo(tarea)` | DEFINER | Además, los responsables de la tarea; plan no bloqueado. |
+| `get_resumen_planes_operativos(p_año, p_mes=12)` | INVOKER | Por plan: total de tareas, cumplidas, atrasadas, % de ejecución y % esperado al corte (0 = el año no ha empezado). |
 | `generar_alertas_vencimiento()` | DEFINER | Crea notificaciones de tareas que vencen en ≤ 7 días con < 100 %. Sin EXECUTE para clientes; la ejecuta pg_cron. |
 | `monitor_get_db_size/table_sizes/active_connections/auth_users_count/storage_stats/buckets()` | DEFINER | Métricas; **solo `service_role`** (Edge Function `supabase-monitor`). |
 | `keepalive()` | INVOKER | Devuelve `true`; ejecutable por `anon` (keepalive externo). |
@@ -326,7 +358,14 @@ Todas las RPC de cliente: `REVOKE … FROM PUBLIC, anon` + `GRANT … TO authent
 | `procesos_propagar_nombre` | `procesos` | `procesos_propagar_nombre()` | Propaga un cambio de nombre a los periodos. |
 | `proyectos/estrategias/actividades/tareas_proteger_bloqueo` | las 4 tablas | `proteger_bloqueo()` | Solo Rector/Admin General cambian `bloqueada`; en INSERT de otros roles se fuerza `false`. |
 | `tareas_validar_responsables` | `tareas_planeacion` | `validar_responsables()` | Responsables deben existir en `profiles`; elimina duplicados. |
-| `profiles_quitar_responsable` | `profiles` (AFTER DELETE) | `quitar_responsable_eliminado()` | Quita la cuenta borrada de las tareas con más responsables. |
+| `profiles_quitar_responsable` | `profiles` (AFTER DELETE) | `quitar_responsable_eliminado()` | Quita la cuenta borrada de las tareas (de planeación y, desde 00011, operativas) con más responsables. |
+| `tareas_sincronizar_meses` | `tareas_planeacion` | `tareas_sincronizar_meses()` | (00012) Mandan los meses: recalcula `fecha_inicio`/`fecha_fin`; si solo cambian las fechas, deduce los meses. |
+| `planes_operativos_proteger` | `planes_operativos` | `planes_operativos_proteger()` | Responsable obligatorio al crear; `bloqueado` solo lo cambia el Rector; plan bloqueado = congelado; cambiar el proceso, solo planeadores; `created_by` inmutable. |
+| `planes_operativos_updated_at`, `tareas_operativas_updated_at`, `avances_operativos_updated_at` | las 3 tablas | `set_updated_at()` | `updated_at`. |
+| `tareas_operativas_normalizar` | `tareas_operativas` | `tareas_operativas_normalizar()` | Meses sin repetir y ordenados. |
+| `tareas_operativas_validar_responsables` | `tareas_operativas` | `validar_responsables()` | Igual que en planeación. |
+| `tareas_operativas_notificar` | `tareas_operativas` (AFTER) | `notificar_tarea_operativa()` | Notifica a los responsables nuevos con enlace a `/panel/planes-operativos/<id>`. |
+| `avances_operativos_validar` | `avances_operativos` | `avances_operativos_validar()` | No se cambia la tarea; `created_by` fijo; la suma de la tarea ≤ 100 %. |
 | `tareas_notificar_asignacion` | `tareas_planeacion` | `notificar_tarea_asignada()` | Notifica a los responsables nuevos (no al que asigna). |
 | `seguimiento_updated_at` | `seguimiento_tareas` | `set_updated_at()` | `updated_at`. |
 | `seguimiento_derivar_periodo` | `seguimiento_tareas` | `seguimiento_derivar_periodo()` | `mes`/`año` = los de `fecha_avance` (corrige el desfase UTC-5 de Medo). |
@@ -356,7 +395,7 @@ Columna `profiles.role` (text con CHECK). Constantes en `src/types/types.ts`.
 
 | Rol | Valor | Alcance |
 |---|---|---|
-| Rector | `rector` | Acceso total: configuración, bloqueo/desbloqueo, revisión de dirección. |
+| Rector | `rector` | Acceso total: configuración, bloqueo/desbloqueo, revisión de dirección. **Único** que elimina y bloquea planes operativos (00011, decisión de Rectoría). |
 | Admin General | `admin` | Igual que Rector. |
 | Admin Desarrollo Institucional | `admin_di` | Crea y edita todos los planes de acción (planeador). No bloquea ni revisa. |
 | Líder de proceso | `lider` | Gestiona las **tareas** de los planes de su proceso (`profiles.proceso_id`) y registra avances en ellas. |
@@ -395,6 +434,10 @@ para `anon`: sin sesión no se lee nada (solo la RPC `keepalive()`).
 | `tareas_planeacion` | activo | `puede_gestionar_tareas` (planeador o líder del proceso) | ídem, si no está `bloqueada` (acceso total siempre) | ídem, si no está `bloqueada` (acceso total siempre) |
 | `seguimiento_tareas` | activo | `puede_registrar_avance` (responsable, planeador o líder del proceso) | acceso total; o `puede_registrar_avance` si el avance no está `bloqueado` | ídem UPDATE |
 | `notificaciones` | solo las propias | — (solo funciones del servidor) | solo las propias | solo las propias |
+| `tipos_plan_operativo` | activo | acceso total | acceso total | acceso total |
+| `planes_operativos` | activo | `puede_crear_plan_operativo` (planeador o líder del proceso) | ídem o responsable del plan (bloqueado: el trigger solo deja al Rector desbloquearlo) | **solo Rector**, si no está bloqueado |
+| `tareas_operativas` | activo | `puede_editar_tareas_operativas` | ídem | ídem; con avances, **solo Rector** |
+| `avances_operativos` | activo | `puede_registrar_avance_operativo` (además, responsables de la tarea) | ídem | ídem |
 
 Además de RLS, los triggers reservan campos: `role`/`activo`/`proceso_id`/`email`
 (perfil), `bloqueada` (planeación) y `revision_direccion`/`bloqueado`
