@@ -155,4 +155,4 @@ where email = 'rector@cotecnova.edu.co';
 - [ ] Primer Rector activado por SQL.
 - [ ] Crear el primer periodo 2027 en **Planes de Acción → Nuevo Periodo**.
 - [ ] Keepalive verificado (Vercel Cron y GitHub Actions).
-- [ ] Reemplazar los logos provisionales (`public/Logo_GestiNOVA_*.svg`, `public/favicon.svg`) por los oficiales.
+- [ ] Reemplazar el logo provisional en versión clara (`public/Logo_GestiNOVA_Verde.svg`) por el oficial (el logo a color y los iconos ya lo son).
