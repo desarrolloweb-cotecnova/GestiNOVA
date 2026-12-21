@@ -35,6 +35,7 @@ T1–T21) se ejecutan con el resultado esperado sobre PostgreSQL 16 local.
 | Mis Tareas (registro de avances, Gantt, informes PDF) | `/panel/tareas` | ✅ Código listo (pantalla heredada de Medo, corregida, no rediseñada) |
 | Mapa de Procesos (personas y planes por eje/macroproceso/proceso) | `/panel/mapa-procesos` | ✅ Código listo |
 | Planes de Acción (Periodo → Proyecto → Estrategia → Actividad → Tarea, bloqueo) | `/panel/planeacion` | ✅ Código listo (heredada, corregida) |
+| Planes Operativos (formato único por fuente, avance mensual) | `/panel/planes-operativos` | ✅ Código listo — ⏳ aplicar la migración `00011` **antes** de publicar |
 | Seguimiento (revisión de dirección, bloqueo de avances) | `/panel/seguimiento` | ✅ Código listo (heredada, corregida) |
 | Reportes (ejecución vs. proyectado, PDF y Excel) | `/panel/reportes` | ✅ Código listo (heredada, corregida) |
 | Configuración → Usuarios (activar, rol, proceso, reset 2FA, borrar) | `/panel/configuracion/usuarios` | ✅ Código listo — ⚠️ reset 2FA no cierra sesiones (§2) |
@@ -71,6 +72,14 @@ con datos reales): es el siguiente hito.
       (provisional; hoy ninguna pantalla lo usa).
 - [ ] Decidir el dominio final (`gestinova.vercel.app` u otro) y ajustar Site
       URL / Redirect URLs de Supabase Auth.
+
+### Planes Operativos
+- [ ] Aplicar `00011_planes_operativos.sql` en Supabase **antes** de publicar el
+      frontend (sin ella, el módulo muestra error).
+- [ ] **Fase 2**: que cada actividad de un plan de acción elija si su ejecución se
+      calcula por sus tareas o por un plan operativo vinculado.
+- [ ] Después de la fase 2, valorar incluir las tareas operativas en Mis Tareas,
+      Seguimiento, Reportes y la alerta diaria de vencimientos.
 
 ### Código / deuda técnica
 - [x] *(Corregido en `00009`.)* **`reset-user-mfa` llama a la RPC `admin_revoke_user_sessions`, que no
@@ -146,6 +155,8 @@ con datos reales): es el siguiente hito.
 | Un plan por proceso y año (`UNIQUE (proceso_id, año)`); el diálogo pide el proceso | En Medo el periodo se creaba siempre con el proceso del usuario. |
 | `mes`/`año` del avance derivados de `fecha_avance` en el servidor | `new Date('AAAA-MM-DD')` en UTC-5 movía el día 1 al mes anterior. |
 | Funciones de cálculo y reportes SECURITY INVOKER | En Medo eran SECURITY DEFINER ejecutables por `anon`. |
+| Planes operativos con un único formato; meses programados en lugar de fechas y columnas "X" | Los tres Excel (grupos de interés, SGC, riesgos) calculan lo mismo; el % esperado y el estado se deducen solos. |
+| Bloquear/eliminar planes operativos solo el rol `rector` (Admin General no) | Pedido expreso de Rectoría (2026-12). |
 | Soporte del avance = enlace externo (sin Storage) | El bucket `documentos` de Medo no existía; evita costos de almacenamiento. |
 | Notificaciones solo dentro de la app (sin correo) | No requiere Resend ni secretos adicionales; triggers + pg_cron. |
 | Sesión con tope absoluto de 8 h (no por inactividad) | Mismo valor que CampusNOVA, DocuNOVA, CrediNOVA y ParkiNOVA. |

@@ -1,7 +1,7 @@
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import {
-  BarChart3, ClipboardList, LayoutDashboard, ListChecks, LogOut, Menu,
+  BarChart3, CalendarCheck, ClipboardList, LayoutDashboard, ListChecks, LogOut, Menu,
   Network, Settings, ShieldCheck, Target, User,
 } from 'lucide-react';
 import { SessionExpiryNotice } from '@/components/common/SessionExpiryNotice';
@@ -29,12 +29,14 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { label: 'Inicio', path: '/panel', icon: LayoutDashboard },
-  { label: 'Mis Tareas', path: '/panel/tareas', icon: ClipboardList },
   { label: 'Mapa de Procesos', path: '/panel/mapa-procesos', icon: Network },
   {
     label: 'Planes de Acción', path: '/panel/planeacion', icon: Target,
     roles: ['rector', 'admin', 'admin_di', 'lider'],
   },
+  // Visible para todos: los colaboradores registran allí los avances de sus tareas.
+  { label: 'Planes Operativos', path: '/panel/planes-operativos', icon: CalendarCheck },
+  { label: 'Mis Tareas', path: '/panel/tareas', icon: ClipboardList },
   {
     label: 'Seguimiento', path: '/panel/seguimiento', icon: ListChecks,
     roles: ['rector', 'admin'],
@@ -58,6 +60,7 @@ const PAGE_TITLES: [string, string][] = [
   ['/panel/tareas', 'Mis Tareas'],
   ['/panel/mapa-procesos', 'Mapa de Procesos'],
   ['/panel/planeacion', 'Planes de Acción'],
+  ['/panel/planes-operativos', 'Planes Operativos'],
   ['/panel/seguimiento', 'Seguimiento'],
   ['/panel/reportes', 'Reportes de Desarrollo Institucional'],
   ['/panel/configuracion/usuarios', 'Gestión de Usuarios'],
@@ -80,6 +83,7 @@ function NavItemComponent({ item }: { item: NavItem }) {
   if (item.roles && (!role || !item.roles.includes(role))) return null;
 
   const isActive = location.pathname === item.path ||
+    (item.path !== '/panel' && location.pathname.startsWith(`${item.path}/`)) ||
     item.children?.some(c => location.pathname.startsWith(c.path));
 
   if (item.children) {

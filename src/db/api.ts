@@ -3,7 +3,10 @@
 // permitido simplemente no se devuelve o se rechaza en el servidor.
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { supabase } from './supabase';
-import type { Notificacion, Profile, Proceso, UserRole } from '@/types/types';
+import type {
+  AvanceOperativo, Notificacion, PlanOperativo, Profile, Proceso, ResumenPlanOperativo,
+  TareaOperativa, TipoPlanOperativo, UserRole,
+} from '@/types/types';
 
 // ============================================
 // UTILIDADES
@@ -1426,3 +1429,136 @@ export const getSeguimientosCompletoExcel = async (año: number): Promise<FilaSe
   }));
 };
 
+
+// ============================================
+// PLANES OPERATIVOS (formato único)
+// ============================================
+
+// planes_operativos apunta dos veces a profiles (responsable y autor): hay que
+// indicar la llave foránea o PostgREST no sabe cuál usar.
+const PLAN_OPERATIVO_SELECT =
+  '*, tipo:tipos_plan_operativo(*), proceso:procesos(nombre), responsable:profiles!planes_operativos_responsable_id_fkey(nombre_completo)';
+
+/** RLS no da error al negar un UPDATE/DELETE: devuelve cero filas. */
+const exigirCambio = (filas: unknown[] | null, mensaje: string) => {
+  if (!filas?.length) throw new Error(mensaje);
+};
+const SIN_PERMISO_PLAN = 'No tienes permiso o el plan está bloqueado.';
+
+export type TipoPlanOperativoInput = Omit<TipoPlanOperativo, 'id'>;
+export type PlanOperativoInput = Pick<PlanOperativo,
+  'tipo_id' | 'proceso_id' | 'nombre' | 'objetivo' | 'año' | 'responsable_id'>;
+export type TareaOperativaInput = Omit<TareaOperativa, 'id' | 'avances'>;
+export type AvanceOperativoInput = Omit<AvanceOperativo, 'id'>;
+
+export const getTiposPlanOperativo = async (): Promise<TipoPlanOperativo[]> => {
+  const { data, error } = await supabase.from('tipos_plan_operativo').select('*').order('nombre');
+  if (error) throw error;
+  return (data || []) as TipoPlanOperativo[];
+};
+
+export const saveTipoPlanOperativo = async (id: string | null, tipo: TipoPlanOperativoInput) => {
+  const tabla = supabase.from('tipos_plan_operativo');
+  const { data, error } = await (id ? tabla.update(tipo).eq('id', id) : tabla.insert(tipo)).select('id');
+  if (error) throw error;
+  exigirCambio(data, 'No tienes permiso para modificar los tipos de plan.');
+};
+
+export const deleteTipoPlanOperativo = async (id: string) => {
+  const { data, error } = await supabase.from('tipos_plan_operativo').delete().eq('id', id).select('id');
+  if (error) throw error;
+  exigirCambio(data, 'No tienes permiso para eliminar tipos de plan.');
+};
+
+/** Años que ya tienen planes operativos. */
+export const getAñosPlanesOperativos = async (): Promise<number[]> => {
+  const { data, error } = await supabase.from('planes_operativos').select('año');
+  if (error) throw error;
+  return Array.from(new Set(((data || []) as unknown as { año: number }[]).map(p => p.año)));
+};
+
+export const getPlanesOperativos = async (año: number): Promise<PlanOperativo[]> => {
+  const { data, error } = await supabase
+    .from('planes_operativos').select(PLAN_OPERATIVO_SELECT).eq('año', año).order('nombre');
+  if (error) throw error;
+  return (data || []) as unknown as PlanOperativo[];
+};
+
+export const getResumenPlanesOperativos = async (año: number, mes: number): Promise<ResumenPlanOperativo[]> => {
+  const { data, error } = await supabase.rpc('get_resumen_planes_operativos', { p_año: año, p_mes: mes });
+  if (error) throw error;
+  return (data || []) as ResumenPlanOperativo[];
+};
+
+/** null si el plan no existe (p. ej. enlace de una notificación antigua). */
+export const getPlanOperativo = async (id: string): Promise<PlanOperativo | null> => {
+  const { data, error } = await supabase
+    .from('planes_operativos').select(PLAN_OPERATIVO_SELECT).eq('id', id).maybeSingle();
+  if (error) throw error;
+  return data as unknown as PlanOperativo | null;
+};
+
+export const savePlanOperativo = async (id: string | null, plan: PlanOperativoInput): Promise<string> => {
+  const tabla = supabase.from('planes_operativos');
+  const { data, error } = await (id ? tabla.update(plan).eq('id', id) : tabla.insert(plan)).select('id');
+  if (error) throw error;
+  exigirCambio(data, SIN_PERMISO_PLAN);
+  return (data as { id: string }[])[0].id;
+};
+
+/** Solo el Rector. */
+export const setBloqueoPlanOperativo = async (id: string, bloqueado: boolean) => {
+  const { data, error } = await supabase
+    .from('planes_operativos').update({ bloqueado }).eq('id', id).select('id');
+  if (error) throw error;
+  exigirCambio(data, 'Solo el Rector puede bloquear o desbloquear planes operativos.');
+};
+
+/** Solo el Rector; borra también sus tareas y avances. */
+export const deletePlanOperativo = async (id: string) => {
+  const { data, error } = await supabase.from('planes_operativos').delete().eq('id', id).select('id');
+  if (error) throw error;
+  exigirCambio(data, 'Solo el Rector puede eliminar planes operativos, y deben estar desbloqueados.');
+};
+
+export const getTareasOperativas = async (planId: string): Promise<TareaOperativa[]> => {
+  const { data, error } = await supabase
+    .from('tareas_operativas')
+    .select('*, avances:avances_operativos(*)')
+    .eq('plan_id', planId)
+    .order('created_at');
+  if (error) throw error;
+  return ((data || []) as TareaOperativa[]).map(t => ({
+    ...t, avances: [...t.avances].sort((a, b) => a.mes - b.mes),
+  }));
+};
+
+export const saveTareaOperativa = async (id: string | null, tarea: TareaOperativaInput) => {
+  const tabla = supabase.from('tareas_operativas');
+  const { data, error } = await (id ? tabla.update(tarea).eq('id', id) : tabla.insert(tarea)).select('id');
+  if (error) throw error;
+  exigirCambio(data, SIN_PERMISO_PLAN);
+};
+
+export const deleteTareaOperativa = async (id: string) => {
+  const { data, error } = await supabase.from('tareas_operativas').delete().eq('id', id).select('id');
+  if (error) throw error;
+  exigirCambio(data, 'No se eliminó: si la tarea ya tiene avances, solo puede hacerlo el Rector.');
+};
+
+export const saveAvanceOperativo = async (id: string | null, avance: AvanceOperativoInput) => {
+  const tabla = supabase.from('avances_operativos');
+  const { data, error } = await (id ? tabla.update(avance).eq('id', id) : tabla.insert(avance)).select('id');
+  if (error) {
+    throw error.code === '23505'
+      ? new Error('Otra persona ya registró el avance de este mes. Recarga la página para verlo.')
+      : error;
+  }
+  exigirCambio(data, SIN_PERMISO_PLAN);
+};
+
+export const deleteAvanceOperativo = async (id: string) => {
+  const { data, error } = await supabase.from('avances_operativos').delete().eq('id', id).select('id');
+  if (error) throw error;
+  exigirCambio(data, SIN_PERMISO_PLAN);
+};

@@ -75,13 +75,13 @@ src/
 │   ├── ui/                         # shadcn/ui (no editar salvo necesidad; excluido del typecheck)
 │   ├── layouts/AppLayout.tsx       # Layout del panel: menú por rol, MfaGuard, cuenta pendiente
 │   ├── auth/                       # MfaGuard, MfaEnrollCard, MfaVerifyCard, AuthenticatorApps
-│   ├── di/                         # TareasTable, RegistroAvanceDialog, GanttChart
+│   ├── di/                         # TareasTable, RegistroAvanceDialog, GanttChart; planes-operativos/ (diálogos del módulo)
 │   ├── common/                     # NotificacionesBell (realtime), SessionExpiryNotice, PageMeta
 │   └── RoleGuard.tsx               # Protección de secciones por rol (UX)
 ├── hooks/                          # use-session-expiry, use-debounce, use-mobile, use-toast
 ├── lib/                            # mfa, session-policy (8 h), dateUtils, assets (logos), utils
 ├── pages/                          # LoginPage, AuthCallbackPage, CuentaPendientePage, NotFound
-├── pages/panel/                    # Dashboard, Tareas, MapaProcesos, Planeacion, Seguimiento,
+├── pages/panel/                    # Dashboard, Tareas, MapaProcesos, Planeacion, PlanesOperativos, PlanOperativo, Seguimiento,
 │                                   # Reportes, Perfil, Seguridad
 ├── pages/panel/configuracion/      # Usuarios, Procesos (estructura organizacional), Monitoreo
 └── types/types.ts                  # UserRole, Profile y constantes de roles
@@ -161,6 +161,10 @@ psql -d gestinova_test -f supabase/tests/01_permisos.sql
 ```
 
 ```bash
+psql -d gestinova_test -f supabase/tests/02_planes_operativos.sql   # usa los datos que deja 01
+```
+
+```bash
 dropdb gestinova_test
 ```
 
@@ -217,7 +221,7 @@ aplicarse una sola vez sobre una base vacía.
 
 ### Base de datos
 - Cada cambio de esquema = **nuevo archivo** `supabase/migrations/000NN_descripcion.sql`
-  (siguiente número libre; el último es `00010`). Nunca editar una migración ya aplicada.
+  (siguiente número libre; el último es `00011`). Nunca editar una migración ya aplicada.
 - Encabezado de comentario que explique problema, decisión y cómo ejecutarla.
 - Las **nuevas** migraciones deben ser idempotentes (`IF NOT EXISTS`,
   `DROP POLICY IF EXISTS` + `CREATE POLICY`, `CREATE OR REPLACE FUNCTION`).
@@ -275,6 +279,32 @@ Jerarquía: **Periodo (proceso + año) → Proyecto → Estrategia → Actividad
 | Tabla | Columnas clave |
 |---|---|
 | `seguimiento_tareas` | `tarea_id` (CASCADE), `mes`, `año` (**derivados de `fecha_avance` por trigger**), `fecha_avance`, `descripcion_avance`, `medicion_avance` (0–100), `soporte_avance` (URL externa), `alertas` (default `'Ninguna'`), `revision_direccion` (default `'Pendiente revisión'`), `bloqueado`, `created_by`, `created_at`, `updated_at`. |
+
+### Planes operativos (00011)
+Un **único formato** para cualquier fuente (riesgos, SGC, grupos de interés…): el
+tipo solo cambia los títulos de dos campos y la lista de clasificación.
+
+| Tabla | Columnas clave |
+|---|---|
+| `tipos_plan_operativo` | Catálogo de fuentes: nombre, `etiqueta_origen`, `etiqueta_detalle`, opciones de clasificación. 3 tipos sembrados; lo administran Rector/Admin General. |
+| `planes_operativos` | Tipo, proceso, `año`, nombre, responsable, objetivo, `bloqueado`. |
+| `tareas_operativas` | `origen`, `detalle`, `clasificacion`, `descripcion`, `meta`, `indicador`, `recursos`, `responsables_ids uuid[]`, `meses int[]` (meses programados). |
+| `avances_operativos` | Un avance por tarea y `mes` (UNIQUE): `porcentaje` ejecutado **en ese mes**, `descripcion`, `evidencia` (URL http/https), `observaciones`. La suma por tarea no pasa de 100. |
+
+% esperado = meses programados transcurridos ÷ meses programados; ejecución de la
+tarea = suma de avances; del plan = promedio simple de sus tareas. El cálculo está
+en `esperado_tarea_operativa` / `get_resumen_planes_operativos(p_año, p_mes)` y se
+repite en `src/lib/planesOperativos.ts`: **si cambia uno, cambiar el otro**.
+
+Permisos: crea un planeador, o el líder para su proceso; edita además el
+responsable del plan; registra avances además el responsable de la tarea.
+Una tarea con avances solo la elimina el Rector. **Bloquear y eliminar planes es
+exclusivo del rol `rector`** (`es_rector()`): aquí Admin General **no** equivale a
+Rector, a diferencia del resto de la aplicación. Un plan bloqueado no admite
+cambios de nadie hasta desbloquearlo.
+
+Aún no están conectados con las actividades de los planes de acción, ni aparecen en
+Mis Tareas, Seguimiento, Reportes o las alertas de vencimiento (ver HANDOFF.md §2).
 
 ### Notificaciones (00005)
 | Tabla | Columnas clave |
@@ -362,8 +392,8 @@ Columna `profiles.role` (text con CHECK). Constantes en `src/types/types.ts`.
 | Líder de proceso | `lider` | Gestiona las **tareas** de los planes de su proceso (`profiles.proceso_id`) y registra avances en ellas. |
 | Colaborador | `colaborador` | Rol por defecto. Ve todo en lectura; registra avances en las tareas donde es responsable. |
 
-Menú por rol (UX, `AppLayout.tsx`): Inicio, Mis Tareas y Mapa de Procesos para
-todos; Planes de Acción y Reportes para `rector`, `admin`, `admin_di`, `lider`;
+Menú por rol (UX, `AppLayout.tsx`): Inicio, Mapa de Procesos, Planes Operativos y
+Mis Tareas para todos; Planes de Acción y Reportes para `rector`, `admin`, `admin_di`, `lider`;
 Seguimiento y Configuración solo para `rector`, `admin`.
 
 Reglas de cuenta:
@@ -394,6 +424,10 @@ para `anon`: sin sesión no se lee nada (solo la RPC `keepalive()`).
 | `proyectos_planeacion`, `estrategias_planeacion`, `actividades_planeacion` | activo | planeador | planeador si no está `bloqueada` (acceso total siempre) | planeador si no está `bloqueada` (acceso total siempre) |
 | `tareas_planeacion` | activo | `puede_gestionar_tareas` (planeador o líder del proceso) | ídem, si no está `bloqueada` (acceso total siempre) | ídem, si no está `bloqueada` (acceso total siempre) |
 | `seguimiento_tareas` | activo | `puede_registrar_avance` (responsable, planeador o líder del proceso) | acceso total; o `puede_registrar_avance` si el avance no está `bloqueado` | ídem UPDATE |
+| `tipos_plan_operativo` | activo | acceso total | acceso total | acceso total |
+| `planes_operativos` | activo | planeador o líder de su proceso | ídem o responsable del plan, si no está `bloqueado` (bloquear: solo `rector`) | solo `rector`, si no está `bloqueado` |
+| `tareas_operativas` | activo | quien edita el plan, sin bloquear | ídem | ídem; con avances solo `rector` |
+| `avances_operativos` | activo | quien edita el plan o responsable de la tarea, sin bloquear | ídem | ídem |
 | `notificaciones` | solo las propias | — (solo funciones del servidor) | solo las propias | solo las propias |
 
 Además de RLS, los triggers reservan campos: `role`/`activo`/`proceso_id`/`email`
