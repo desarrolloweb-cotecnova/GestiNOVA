@@ -15,7 +15,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { BarChart3, FileSpreadsheet, TrendingUp, Target, CheckCircle2, AlertCircle, FileText, FileDown, FolderKanban, Loader2, ChevronDown, ChevronUp, Layers } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import * as api from '@/db/api';
-import { LOGO_URL } from '@/lib/assets';
+import { LOGOSIMBOLO_URL } from '@/lib/assets';
 
 interface ProcesoReporteData {
   proceso_nombre: string;
@@ -416,6 +416,7 @@ export default function ReportesPage() {
           .logo {
             width: 80px;
             height: 80px;
+            flex-shrink: 0;
           }
           
           .header-info h1 {
@@ -631,7 +632,7 @@ export default function ReportesPage() {
         <!-- Header -->
         <div class="header">
           <div class="header-left">
-            <img src="${window.location.origin}${LOGO_URL}" alt="GestiNOVA" class="logo">
+            <img src="${window.location.origin}${LOGOSIMBOLO_URL}" alt="GestiNOVA" class="logo">
             <div class="header-info">
               <h1>COTECNOVA</h1>
               <p>Corporación de Estudios Tecnológicos del Norte del Valle</p>

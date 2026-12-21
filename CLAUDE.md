@@ -95,7 +95,7 @@ api/keepalive.js  # Función de Vercel (Vercel Cron) que llama a rpc/keepalive
 docs/
 ├── MIGRACION.md         # Puesta en marcha paso a paso (Supabase, Google, Vercel, keepalive)
 └── REVISION_CODIGO.md   # Hallazgos de la revisión del código de Medo.dev y cómo se corrigieron
-public/           # Logos PROVISIONALES (Logo_GestiNOVA_Color.svg, _Verde.svg, favicon.svg) e imágenes
+public/           # Logo oficial (Logo_GestiNOVA_Color.svg), logosímbolo (Logosimbolo_GestiNOVA_Color.svg), iconos (favicon.svg/.ico, apple-touch-icon.png), _Verde.svg PROVISIONAL e imágenes
 ```
 
 ---
@@ -200,7 +200,7 @@ aplicarse una sola vez sobre una base vacía.
   de `sonner`. Iconos de `lucide-react`.
 - Colores institucionales vía tokens de Tailwind (`src/index.css`): verde
   `#00602F` (`--primary`), naranja `#EE7117`, gris `#525252`. No usar colores sueltos.
-- Logos: siempre desde `src/lib/assets.ts` (`LOGO_URL`, `LOGO_FONDO_URL`).
+- Logos: siempre desde `src/lib/assets.ts` (`LOGO_URL`, `LOGOSIMBOLO_URL`, `LOGO_FONDO_URL`).
 - Nuevas páginas: crear en `src/pages/panel/`, registrar en `src/routes.tsx`
   con `lazy()`, añadir al arreglo `navItems` de `AppLayout.tsx` con sus `roles` y,
   si aplica, envolver en `RoleGuard` (como las de Configuración).
