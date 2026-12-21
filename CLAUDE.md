@@ -95,7 +95,7 @@ api/keepalive.js  # Función de Vercel (Vercel Cron) que llama a rpc/keepalive
 docs/
 ├── MIGRACION.md         # Puesta en marcha paso a paso (Supabase, Google, Vercel, keepalive)
 └── REVISION_CODIGO.md   # Hallazgos de la revisión del código de Medo.dev y cómo se corrigieron
-public/           # Logos PROVISIONALES (Logo_GestiNOVA_Color.svg, _Verde.svg, favicon.svg) e imágenes
+public/           # Logo oficial (Logo_GestiNOVA_Color.svg), iconos (favicon.svg/.ico, apple-touch-icon.png), _Verde.svg PROVISIONAL e imágenes
 ```
 
 ---

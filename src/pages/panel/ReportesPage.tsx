@@ -414,8 +414,9 @@ export default function ReportesPage() {
           }
           
           .logo {
-            width: 80px;
-            height: 80px;
+            height: 64px;
+            width: auto;
+            flex-shrink: 0;
           }
           
           .header-info h1 {

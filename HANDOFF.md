@@ -65,8 +65,10 @@ con datos reales): es el siguiente hito.
 - [ ] Activar **pg_cron** (Database → Extensions) **antes** de aplicar `00005`,
       o volver a ejecutar su bloque final después; si no, no hay alertas de
       tareas por vencer.
-- [ ] Logos oficiales: reemplazar `public/Logo_GestiNOVA_Color.svg`,
-      `public/Logo_GestiNOVA_Verde.svg` y `public/favicon.svg` (mismos nombres).
+- [x] Logo oficial a color e iconos (`public/Logo_GestiNOVA_Color.svg`,
+      `favicon.svg`, `favicon.ico`, `apple-touch-icon.png`).
+- [ ] Logo oficial en versión clara: reemplazar `public/Logo_GestiNOVA_Verde.svg`
+      (provisional; hoy ninguna pantalla lo usa).
 - [ ] Decidir el dominio final (`gestinova.vercel.app` u otro) y ajustar Site
       URL / Redirect URLs de Supabase Auth.
 
