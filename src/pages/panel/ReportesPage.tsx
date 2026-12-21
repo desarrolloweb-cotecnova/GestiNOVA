@@ -236,7 +236,7 @@ export default function ReportesPage() {
         'Estrategia', 'Ponderación Estrategia (%)', 'Resultado Esperado',
         'Actividad', 'Meta Actividad', 'Ponderación Actividad (%)',
         'Tarea', 'Objetivo Tarea', 'Meta Tarea', 'Responsables', 'Recursos',
-        'Fecha Inicio', 'Fecha Fin', '% Ejecución Tarea',
+        'Meses Programados', '% Ejecución Tarea',
         'Mes Seguimiento', 'Fecha Avance', 'Descripción Avance',
         'Medición Avance (%)', 'Alertas', 'Revisión Dirección',
       ];
@@ -298,8 +298,7 @@ export default function ReportesPage() {
           'Meta Tarea': f.meta_tarea,
           'Responsables': f.responsables,
           'Recursos': f.recursos,
-          'Fecha Inicio': f.fecha_inicio_tarea,
-          'Fecha Fin': f.fecha_fin_tarea,
+          'Meses Programados': f.meses_tarea,
           '% Ejecución Tarea': f.porcentaje_ejecucion_tarea ? Number(f.porcentaje_ejecucion_tarea.toFixed(2)) : '',
           'Mes Seguimiento': f.mes_seguimiento,
           'Fecha Avance': f.fecha_avance,
@@ -317,7 +316,7 @@ export default function ReportesPage() {
           { wch: 36 }, { wch: 16 }, { wch: 40 },
           { wch: 40 }, { wch: 30 }, { wch: 16 },
           { wch: 40 }, { wch: 36 }, { wch: 30 }, { wch: 36 }, { wch: 30 },
-          { wch: 14 }, { wch: 14 }, { wch: 16 },
+          { wch: 24 }, { wch: 16 },
           { wch: 16 }, { wch: 14 }, { wch: 50 },
           { wch: 16 }, { wch: 40 }, { wch: 40 },
         ];
@@ -1283,7 +1282,7 @@ export default function ReportesPage() {
           </div>
           <div>
             <strong>Porcentaje Proyectado:</strong>
-            <p className="text-muted-foreground">Indica el porcentaje de avance esperado según el mes seleccionado. Por ejemplo, en abril el proyectado es 33.33% (4/12 meses), mientras que en diciembre debe ser 100%</p>
+            <p className="text-muted-foreground">Indica el avance esperado al mes seleccionado, según los meses programados en cada tarea. Por ejemplo, una tarea programada en marzo, junio, septiembre y diciembre debe ir en 50% al cierre de junio (2 de 4 meses). Las actividades, estrategias, proyectos y procesos usan las mismas ponderaciones que la ejecución</p>
           </div>
           <div>
             <strong>Indicador Pendiente:</strong>

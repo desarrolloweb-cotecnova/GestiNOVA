@@ -4,7 +4,6 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { saveTareaOperativa, type TareaOperativaInput } from '@/db/api';
 import type { PlanOperativo, Profile, TareaOperativa } from '@/types/types';
-import { MESES } from '@/lib/planesOperativos';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -12,9 +11,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { SelectorMeses } from '../SelectorMeses';
 import { SelectorPersonas } from './SelectorPersonas';
-
-const TODOS = MESES.map((_, i) => i + 1);
 
 export function TareaOperativaDialog({ plan, tarea, personas, onClose, onSaved }: {
   plan: PlanOperativo;
@@ -40,9 +38,6 @@ export function TareaOperativaDialog({ plan, tarea, personas, onClose, onSaved }
   });
   // Conserva una clasificación que ya no esté entre las opciones del tipo.
   const clasificaciones = Array.from(new Set([...tipo.clasificaciones, ...(tarea?.clasificacion ? [tarea.clasificacion] : [])]));
-
-  const alternarMes = (m: number) =>
-    setForm({ ...form, meses: form.meses.includes(m) ? form.meses.filter(x => x !== m) : [...form.meses, m] });
 
   const guardar = async () => {
     if (!form.origen.trim() || !form.descripcion.trim() || !form.meta.trim()) {
@@ -115,30 +110,7 @@ export function TareaOperativaDialog({ plan, tarea, personas, onClose, onSaved }
               <Input id="to-recursos" value={form.recursos ?? ''} onChange={e => setForm({ ...form, recursos: e.target.value })} />
             </div>
           </div>
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Label id="to-meses">Meses de ejecución en {plan.año}</Label>
-              <Button type="button" variant="ghost" size="sm"
-                onClick={() => setForm({ ...form, meses: form.meses.length === 12 ? [] : TODOS })}>
-                {form.meses.length === 12 ? 'Quitar todos' : 'Todo el año'}
-              </Button>
-            </div>
-            <div role="group" aria-labelledby="to-meses" className="grid grid-cols-4 gap-1.5 sm:grid-cols-6">
-              {MESES.map((nombre, i) => {
-                const activo = form.meses.includes(i + 1);
-                return (
-                  <button key={nombre} type="button" aria-pressed={activo} onClick={() => alternarMes(i + 1)}
-                    className={cn('rounded-md border px-2 py-1.5 text-xs font-medium transition-colors',
-                      activo ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-accent')}>
-                    {nombre}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="text-xs text-muted-foreground">
-              El porcentaje esperado se reparte por igual entre los meses marcados.
-            </p>
-          </div>
+          <SelectorMeses value={form.meses} año={plan.año} onChange={meses => setForm({ ...form, meses })} />
           <div className="space-y-2">
             <Label>Responsables</Label>
             <SelectorPersonas personas={personas} value={form.responsables_ids}

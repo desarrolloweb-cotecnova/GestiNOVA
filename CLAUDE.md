@@ -75,7 +75,7 @@ src/
 │   ├── ui/                         # shadcn/ui (no editar salvo necesidad; excluido del typecheck)
 │   ├── layouts/AppLayout.tsx       # Layout del panel: menú por rol, MfaGuard, cuenta pendiente
 │   ├── auth/                       # MfaGuard, MfaEnrollCard, MfaVerifyCard, AuthenticatorApps
-│   ├── di/                         # TareasTable, RegistroAvanceDialog, GanttChart; planes-operativos/ (diálogos del módulo)
+│   ├── di/                         # TareasTable, RegistroAvanceDialog, GanttChart, SelectorMeses; planes-operativos/ (diálogos del módulo)
 │   ├── common/                     # NotificacionesBell (realtime), SessionExpiryNotice, PageMeta
 │   └── RoleGuard.tsx               # Protección de secciones por rol (UX)
 ├── hooks/                          # use-session-expiry, use-debounce, use-mobile, use-toast
@@ -165,6 +165,10 @@ psql -d gestinova_test -f supabase/tests/02_planes_operativos.sql   # usa los da
 ```
 
 ```bash
+psql -d gestinova_test -f supabase/tests/03_proyectado_por_meses.sql
+```
+
+```bash
 dropdb gestinova_test
 ```
 
@@ -221,7 +225,7 @@ aplicarse una sola vez sobre una base vacía.
 
 ### Base de datos
 - Cada cambio de esquema = **nuevo archivo** `supabase/migrations/000NN_descripcion.sql`
-  (siguiente número libre; el último es `00011`). Nunca editar una migración ya aplicada.
+  (siguiente número libre; el último es `00012`). Nunca editar una migración ya aplicada.
 - Encabezado de comentario que explique problema, decisión y cómo ejecutarla.
 - Las **nuevas** migraciones deben ser idempotentes (`IF NOT EXISTS`,
   `DROP POLICY IF EXISTS` + `CREATE POLICY`, `CREATE OR REPLACE FUNCTION`).
@@ -273,7 +277,7 @@ Jerarquía: **Periodo (proceso + año) → Proyecto → Estrategia → Actividad
 | `proyectos_planeacion` | `periodo_id`, `nombre`, `ponderacion` (0–100), `bloqueada`. |
 | `estrategias_planeacion` | `proyecto_id`, `nombre`, `ponderacion`, `resultado_esperado`, `bloqueada`. |
 | `actividades_planeacion` | `estrategia_id`, `descripcion`, `meta`, `ponderacion`, `bloqueada`. |
-| `tareas_planeacion` | `actividad_id`, `descripcion`, `objetivo`, `meta`, `responsables_ids uuid[]` (≥ 1, índice GIN), `recursos`, `fecha_inicio`, `fecha_fin` (≥ inicio), `bloqueada`. |
+| `tareas_planeacion` | `actividad_id`, `descripcion`, `objetivo`, `meta`, `responsables_ids uuid[]` (≥ 1, índice GIN), `recursos`, `meses int[]` (meses programados, 1–12; base del % proyectado), `fecha_inicio` y `fecha_fin` (**derivadas de `meses` por trigger**; para vencimientos y orden), `bloqueada`. |
 
 ### Seguimiento (00003)
 | Tabla | Columnas clave |
@@ -294,7 +298,7 @@ tipo solo cambia los títulos de dos campos y la lista de clasificación.
 % esperado = meses programados transcurridos ÷ meses programados; ejecución de la
 tarea = suma de avances; del plan = promedio simple de sus tareas. El cálculo está
 en `esperado_tarea_operativa` / `get_resumen_planes_operativos(p_año, p_mes)` y se
-repite en `src/lib/planesOperativos.ts`: **si cambia uno, cambiar el otro**.
+repite en `src/lib/meses.ts` (planes de acción y operativos) y `src/lib/planesOperativos.ts`: **si cambia uno, cambiar el otro**.
 
 Permisos: crea un planeador, o el líder para su proceso; edita además el
 responsable del plan; registra avances además el responsable de la tarea.
@@ -333,8 +337,7 @@ Mis Tareas, Seguimiento, Reportes o las alertas de vencimiento (ver HANDOFF.md �
 | `toggle_bloqueo_seguimiento(id, bool)` | INVOKER | Bloquear un avance; solo Rector/Admin General. |
 | `calcular_ejecucion_tarea/actividad/estrategia/proyecto/proceso(id, p_año, p_mes=12)` | INVOKER | Tarea = suma de avances del año hasta el mes (tope 100); actividad = promedio simple; estrategia/proyecto/proceso = promedio ponderado. |
 | `calcular_total_mensual_tarea(tarea, mes, año)`, `calcular_total_mensual(actividad, mes, año)` | INVOKER | Total registrado en un mes. |
-| `porcentaje_proyectado(inicio, fin, año, mes)` | IMMUTABLE | % de días transcurridos al último día del mes de corte. |
-| `calcular_proyectado_estrategia/proyecto/proceso(id, p_año, p_mes)` | INVOKER | Proyectado entre la primera `fecha_inicio` y la última `fecha_fin`. |
+| `calcular_proyectado_actividad/estrategia/proyecto/proceso(id, p_año, p_mes)` | INVOKER | Tarea = meses programados hasta el corte ÷ meses programados (`esperado_tarea_operativa`, la misma de los planes operativos); actividad = promedio simple; los demás = promedio ponderado, igual que la ejecución. `p_mes = 0`: el año no ha empezado. |
 | `get_proceso_ejecucion_reporte(p_año, p_mes)` | INVOKER | Ejecución y proyectado por proceso. |
 | `get_proyectos_by_proceso(p_proceso_nombre, p_año, p_mes)` | INVOKER | Proyectos de un proceso (por **nombre**). |
 | `get_estrategias_by_proyecto_reporte(p_proyecto_id, p_año, p_mes)` | INVOKER | Estrategias de un proyecto. |
@@ -355,6 +358,7 @@ Todas las RPC de cliente: `REVOKE … FROM PUBLIC, anon` + `GRANT … TO authent
 | `periodos_set_proceso` | `periodos_planeacion` | `periodo_set_proceso()` | Copia el nombre del proceso. |
 | `procesos_propagar_nombre` | `procesos` | `procesos_propagar_nombre()` | Propaga un cambio de nombre a los periodos. |
 | `proyectos/estrategias/actividades/tareas_proteger_bloqueo` | las 4 tablas | `proteger_bloqueo()` | Solo Rector/Admin General cambian `bloqueada`; en INSERT de otros roles se fuerza `false`. |
+| `tareas_sincronizar_meses` | `tareas_planeacion` | `tareas_sincronizar_meses()` | Deriva las fechas de los `meses`; si solo llegan fechas, deduce los meses. |
 | `tareas_validar_responsables` | `tareas_planeacion` | `validar_responsables()` | Responsables deben existir en `profiles`; elimina duplicados. |
 | `profiles_quitar_responsable` | `profiles` (AFTER DELETE) | `quitar_responsable_eliminado()` | Quita la cuenta borrada de las tareas con más responsables. |
 | `tareas_notificar_asignacion` | `tareas_planeacion` | `notificar_tarea_asignada()` | Notifica a los responsables nuevos (no al que asigna). |

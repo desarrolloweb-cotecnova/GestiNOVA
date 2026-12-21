@@ -74,8 +74,9 @@ con datos reales): es el siguiente hito.
       URL / Redirect URLs de Supabase Auth.
 
 ### Planes Operativos
-- [ ] Aplicar `00011_planes_operativos.sql` en Supabase **antes** de publicar el
-      frontend (sin ella, el módulo muestra error).
+- [ ] Aplicar `00011_planes_operativos.sql` y `00012_proyectado_por_meses.sql`, en
+      ese orden, en Supabase **antes** de publicar el frontend (sin ellas, Planes
+      Operativos y las tareas de los planes de acción muestran error).
 - [ ] **Fase 2**: que cada actividad de un plan de acción elija si su ejecución se
       calcula por sus tareas o por un plan operativo vinculado.
 - [ ] Después de la fase 2, valorar incluir las tareas operativas en Mis Tareas,
@@ -156,6 +157,7 @@ con datos reales): es el siguiente hito.
 | `mes`/`año` del avance derivados de `fecha_avance` en el servidor | `new Date('AAAA-MM-DD')` en UTC-5 movía el día 1 al mes anterior. |
 | Funciones de cálculo y reportes SECURITY INVOKER | En Medo eran SECURITY DEFINER ejecutables por `anon`. |
 | Planes operativos con un único formato; meses programados en lugar de fechas y columnas "X" | Los tres Excel (grupos de interés, SGC, riesgos) calculan lo mismo; el % esperado y el estado se deducen solos. |
+| % proyectado de los planes de acción por meses programados, no por días entre fechas | Pedido de Rectoría (2026-12): misma base que los planes operativos y comparable con la ejecución (mismas ponderaciones). |
 | Bloquear/eliminar planes operativos solo el rol `rector` (Admin General no) | Pedido expreso de Rectoría (2026-12). |
 | Soporte del avance = enlace externo (sin Storage) | El bucket `documentos` de Medo no existía; evita costos de almacenamiento. |
 | Notificaciones solo dentro de la app (sin correo) | No requiere Resend ni secretos adicionales; triggers + pg_cron. |

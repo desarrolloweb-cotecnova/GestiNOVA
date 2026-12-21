@@ -53,6 +53,7 @@ import {
 import * as api from '@/db/api';
 import type { Profile } from '@/types/types';
 import { formatDate, toDateInputValue, getTodayInColombia } from '@/lib/dateUtils';
+import { textoMeses } from '@/lib/meses';
 
 // Tipos locales para Planeación
 interface PeriodoPlaneacion {
@@ -97,8 +98,7 @@ interface TareaPlaneacion {
   meta: string;
   responsables_ids: string[];
   recursos: string;
-  fecha_inicio: string;
-  fecha_fin: string;
+  meses: number[];
   created_at: string;
   responsables?: Profile[];
   ejecucion?: number;
@@ -825,8 +825,7 @@ export default function SeguimientoPage() {
         'Meta Tarea': f.meta_tarea,
         'Responsables': f.responsables,
         'Recursos': f.recursos,
-        'Fecha Inicio Tarea': f.fecha_inicio,
-        'Fecha Fin Tarea': f.fecha_fin,
+        'Meses Programados': f.meses_tarea,
         'Mes (N°)': f.mes_numero,
         'Mes': f.mes_nombre,
         'Fecha Avance': f.fecha_avance,
@@ -854,8 +853,7 @@ export default function SeguimientoPage() {
         { wch: 30 }, // Meta Tarea
         { wch: 36 }, // Responsables
         { wch: 30 }, // Recursos
-        { wch: 14 }, // Fecha Inicio
-        { wch: 14 }, // Fecha Fin
+        { wch: 24 }, // Meses programados
         { wch: 10 }, // Mes N°
         { wch: 14 }, // Mes
         { wch: 14 }, // Fecha Avance
@@ -1079,9 +1077,8 @@ export default function SeguimientoPage() {
                   <span className="text-muted-foreground">Meta:</span> {selectedTarea.meta}
                 </div>
                 <div>
-                  <span className="text-muted-foreground">Periodo:</span>{' '}
-                  {formatDate(selectedTarea.fecha_inicio)} -{' '}
-                  {formatDate(selectedTarea.fecha_fin)}
+                  <span className="text-muted-foreground">Meses programados:</span>{' '}
+                  {textoMeses(selectedTarea.meses)}
                 </div>
                 <div>
                   <span className="text-muted-foreground">Responsables:</span>{' '}

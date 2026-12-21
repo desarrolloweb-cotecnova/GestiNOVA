@@ -1,8 +1,7 @@
 import { getTodayInColombia } from '@/lib/dateUtils';
 import type { TareaOperativa } from '@/types/types';
 
-export const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto',
-  'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+export { MESES, esperado } from './meses';
 
 export type EstadoOperativo = 'programada' | 'cumplida' | 'al_dia' | 'atencion' | 'atrasada';
 
@@ -19,11 +18,6 @@ export function mesDeCorte(año: number): number {
   const [añoHoy, mesHoy] = getTodayInColombia().split('-').map(Number);
   if (año < añoHoy) return 12;
   return año > añoHoy ? 0 : mesHoy;
-}
-
-/** % esperado al cierre del mes. Misma fórmula que `esperado_tarea_operativa` (00011). */
-export function esperado(meses: number[], mes: number): number {
-  return meses.length ? (100 * meses.filter(m => m <= mes).length) / meses.length : 0;
 }
 
 /** % ejecutado: suma de los avances hasta el mes. */

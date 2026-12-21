@@ -82,7 +82,7 @@ export default function DashboardPage() {
 
   const veEjecucion = isPlanner || profile?.role === 'lider';
   // Mes de corte: el mes actual si se mira el año en curso, si no diciembre.
-  const mesCorte = año === añoActual ? mesActual : año < añoActual ? 12 : 1;
+  const mesCorte = año === añoActual ? mesActual : año < añoActual ? 12 : 0; // 0: el año aún no empieza
 
   // Mis tareas + su ejecución (una sola consulta de avances)
   useEffect(() => {
@@ -228,7 +228,7 @@ export default function DashboardPage() {
               <div>
                 <CardTitle className="text-base">Ejecución por proceso</CardTitle>
                 <CardDescription>
-                  Corte a {MESES[mesCorte - 1].toLowerCase()} de {año}
+                  {mesCorte ? `Corte a ${MESES[mesCorte - 1].toLowerCase()} de ${año}` : `El plan ${año} aún no empieza`}
                   {promedioInstitucional !== null && ` · promedio institucional ${promedioInstitucional.toFixed(1)} %`}
                 </CardDescription>
               </div>

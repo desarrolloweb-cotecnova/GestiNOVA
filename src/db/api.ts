@@ -2,6 +2,7 @@
 // Todas las consultas pasan por RLS en Supabase: lo que el usuario no tiene
 // permitido simplemente no se devuelve o se rechaza en el servidor.
 import { FunctionsHttpError } from '@supabase/supabase-js';
+import { textoMeses } from '@/lib/meses';
 import { supabase } from './supabase';
 import type {
   AvanceOperativo, Notificacion, PlanOperativo, Profile, Proceso, ResumenPlanOperativo,
@@ -465,29 +466,6 @@ export const updateActividad = async (
   return data;
 };
 
-// Helper para parsear fecha en formato YYYY-MM-DD a Date en zona horaria local
-// Evita el problema de que new Date("2026-02-01") se interprete como UTC
-const parseDateLocal = (dateString: string): Date => {
-  const [year, month, day] = dateString.split('-').map(Number);
-  return new Date(year, month - 1, day);
-};
-
-// Helper para calcular el periodo de cumplimiento de una actividad
-// basado en las fechas de inicio y fin de sus tareas
-export const getPeriodoCumplimientoActividad = (
-  tareas: { fecha_inicio: string; fecha_fin: string }[]
-): { inicio: Date; fin: Date } | null => {
-  if (!tareas || tareas.length === 0) return null;
-  
-  const inicios = tareas.map(t => parseDateLocal(t.fecha_inicio).getTime());
-  const fines = tareas.map(t => parseDateLocal(t.fecha_fin).getTime());
-  
-  return {
-    inicio: new Date(Math.min(...inicios)),
-    fin: new Date(Math.max(...fines)),
-  };
-};
-
 export const deleteActividad = async (id: string) => {
   const { error } = await supabase
     .from('actividades_planeacion')
@@ -819,8 +797,7 @@ export const createTarea = async (
   meta: string,
   responsablesIds: string[],
   recursos: string,
-  fechaInicio: string,
-  fechaFin: string
+  meses: number[]
 ) => {
   const { data, error } = await supabase
     .from('tareas_planeacion')
@@ -831,8 +808,7 @@ export const createTarea = async (
       meta,
       responsables_ids: responsablesIds,
       recursos,
-      fecha_inicio: fechaInicio,
-      fecha_fin: fechaFin,
+      meses,
     })
     .select()
     .single();
@@ -850,8 +826,7 @@ export const updateTarea = async (
   meta: string,
   responsablesIds: string[],
   recursos: string,
-  fechaInicio: string,
-  fechaFin: string
+  meses: number[]
 ) => {
   const { data, error } = await supabase
     .from('tareas_planeacion')
@@ -861,8 +836,7 @@ export const updateTarea = async (
       meta,
       responsables_ids: responsablesIds,
       recursos,
-      fecha_inicio: fechaInicio,
-      fecha_fin: fechaFin,
+      meses,
     })
     .eq('id', id)
     .select()
@@ -1018,8 +992,7 @@ export interface FilaReporteExcel {
   meta_tarea: string;
   responsables: string;
   recursos: string;
-  fecha_inicio_tarea: string;
-  fecha_fin_tarea: string;
+  meses_tarea: string;
   porcentaje_ejecucion_tarea: number;
   mes_seguimiento: string;
   fecha_avance: string;
@@ -1106,7 +1079,7 @@ export const getReporteCompletoParaExcel = async (
   // 6. Cargar tareas
   const { data: tareas, error: tarErr } = await supabase
     .from('tareas_planeacion')
-    .select('id, actividad_id, descripcion, objetivo, meta, responsables_ids, recursos, fecha_inicio, fecha_fin')
+    .select('id, actividad_id, descripcion, objetivo, meta, responsables_ids, recursos, meses')
     .in('actividad_id', actividadIds)
     .order('fecha_inicio', { ascending: true });
   if (tarErr) throw tarErr;
@@ -1206,7 +1179,7 @@ export const getReporteCompletoParaExcel = async (
         estrategia: '', ponderacion_estrategia: 0, resultado_esperado_estrategia: '',
         actividad: '', meta_actividad: '', ponderacion_actividad: 0,
         tarea: '', objetivo_tarea: '', meta_tarea: '',
-        responsables: '', recursos: '', fecha_inicio_tarea: '', fecha_fin_tarea: '',
+        responsables: '', recursos: '', meses_tarea: '',
         porcentaje_ejecucion_tarea: 0,
         mes_seguimiento: '', fecha_avance: '', descripcion_avance: '',
         medicion_avance: 0, alertas: '', revision_direccion: '',
@@ -1228,7 +1201,7 @@ export const getReporteCompletoParaExcel = async (
           estrategia: '', ponderacion_estrategia: 0, resultado_esperado_estrategia: '',
           actividad: '', meta_actividad: '', ponderacion_actividad: 0,
           tarea: '', objetivo_tarea: '', meta_tarea: '',
-          responsables: '', recursos: '', fecha_inicio_tarea: '', fecha_fin_tarea: '',
+          responsables: '', recursos: '', meses_tarea: '',
           porcentaje_ejecucion_tarea: 0,
           mes_seguimiento: '', fecha_avance: '', descripcion_avance: '',
           medicion_avance: 0, alertas: '', revision_direccion: '',
@@ -1250,7 +1223,7 @@ export const getReporteCompletoParaExcel = async (
             resultado_esperado_estrategia: estrategia.resultado_esperado || '',
             actividad: '', meta_actividad: '', ponderacion_actividad: 0,
             tarea: '', objetivo_tarea: '', meta_tarea: '',
-            responsables: '', recursos: '', fecha_inicio_tarea: '', fecha_fin_tarea: '',
+            responsables: '', recursos: '', meses_tarea: '',
             porcentaje_ejecucion_tarea: 0,
             mes_seguimiento: '', fecha_avance: '', descripcion_avance: '',
             medicion_avance: 0, alertas: '', revision_direccion: '',
@@ -1273,7 +1246,7 @@ export const getReporteCompletoParaExcel = async (
               actividad: actividad.descripcion, meta_actividad: actividad.meta || '',
               ponderacion_actividad: actividad.ponderacion,
               tarea: '', objetivo_tarea: '', meta_tarea: '',
-              responsables: '', recursos: '', fecha_inicio_tarea: '', fecha_fin_tarea: '',
+              responsables: '', recursos: '', meses_tarea: '',
               porcentaje_ejecucion_tarea: 0,
               mes_seguimiento: '', fecha_avance: '', descripcion_avance: '',
               medicion_avance: 0, alertas: '', revision_direccion: '',
@@ -1302,7 +1275,7 @@ export const getReporteCompletoParaExcel = async (
                 tarea: tarea.descripcion, objetivo_tarea: tarea.objetivo || '',
                 meta_tarea: tarea.meta || '',
                 responsables: nombresResponsables, recursos: tarea.recursos || '',
-                fecha_inicio_tarea: tarea.fecha_inicio || '', fecha_fin_tarea: tarea.fecha_fin || '',
+                meses_tarea: textoMeses(tarea.meses),
                 porcentaje_ejecucion_tarea: ejecucionTarea,
                 mes_seguimiento: '', fecha_avance: '', descripcion_avance: '',
                 medicion_avance: 0, alertas: '', revision_direccion: '',
@@ -1324,7 +1297,7 @@ export const getReporteCompletoParaExcel = async (
                 tarea: tarea.descripcion, objetivo_tarea: tarea.objetivo || '',
                 meta_tarea: tarea.meta || '',
                 responsables: nombresResponsables, recursos: tarea.recursos || '',
-                fecha_inicio_tarea: tarea.fecha_inicio || '', fecha_fin_tarea: tarea.fecha_fin || '',
+                meses_tarea: textoMeses(tarea.meses),
                 porcentaje_ejecucion_tarea: ejecucionTarea,
                 mes_seguimiento: MESES[(seg.mes || 1) - 1] || String(seg.mes),
                 fecha_avance: seg.fecha_avance || '',
@@ -1363,8 +1336,7 @@ export interface FilaSeguimientoExcel {
   meta_tarea: string;
   responsables: string;
   recursos: string;
-  fecha_inicio: string;
-  fecha_fin: string;
+  meses_tarea: string;
   mes_numero: number;
   mes_nombre: string;
   fecha_avance: string;
@@ -1417,8 +1389,7 @@ export const getSeguimientosCompletoExcel = async (año: number): Promise<FilaSe
       .map((id: string) => responsablesMap[id] || id)
       .join('; '),
     recursos: f.recursos || '',
-    fecha_inicio: f.fecha_inicio || '',
-    fecha_fin: f.fecha_fin || '',
+    meses_tarea: textoMeses(f.meses),
     mes_numero: f.mes || 0,
     mes_nombre: MESES_NOMBRES[(f.mes || 1) - 1] || String(f.mes),
     fecha_avance: f.fecha_avance || '',

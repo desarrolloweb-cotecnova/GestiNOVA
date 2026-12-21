@@ -10,7 +10,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Button } from '@/components/ui/button';
-import { formatDate } from '@/lib/dateUtils';
+import { textoMeses } from '@/lib/meses';
 import { 
   getEjes, 
   getMacroprocesos, 
@@ -681,8 +681,8 @@ export default function MapaProcesosPage() {
                                                                           <span className="font-medium">Recursos:</span> {tarea.recursos}
                                                                         </p>
                                                                         <p className="text-muted-foreground">
-                                                                          <span className="font-medium">Periodo:</span>{' '}
-                                                                          {formatDate(tarea.fecha_inicio)} - {formatDate(tarea.fecha_fin)}
+                                                                          <span className="font-medium">Meses programados:</span>{' '}
+                                                                          {textoMeses(tarea.meses)}
                                                                         </p>
                                                                         <div className="flex items-center gap-1">
                                                                           <span className="font-medium">Ejecución:</span>

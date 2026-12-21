@@ -1,16 +1,24 @@
 import { useMemo } from 'react';
 import { Badge } from '@/components/ui/badge';
+import { textoMeses, tramos } from '@/lib/meses';
 import { formatDate, parseDateOnly } from '@/lib/dateUtils';
 
 interface TareaGantt {
   id: string;
   descripcion: string;
   fecha_inicio: string;
-  fecha_fin: string;
+  /** Meses programados (1-12); el año sale de `fecha_inicio`. */
+  meses: number[];
   ejecucion: number;
   proyecto_nombre?: string;
   proceso_nombre?: string;
 }
+
+/** Una barra por cada tramo de meses seguidos: los meses sin programar quedan vacíos. */
+const barras = (t: TareaGantt) => {
+  const año = parseDateOnly(t.fecha_inicio).getFullYear();
+  return tramos(t.meses).map(([a, b]) => ({ inicio: new Date(año, a - 1, 1), fin: new Date(año, b, 0) }));
+};
 
 interface GanttChartProps {
   tareas: TareaGantt[];
@@ -24,10 +32,7 @@ export default function GanttChart({ tareas, onTaskClick }: GanttChartProps) {
       return { minDate: new Date(), maxDate: new Date(), totalDays: 0 };
     }
 
-    const fechas = tareas.flatMap((t) => [
-      parseDateOnly(t.fecha_inicio),
-      parseDateOnly(t.fecha_fin),
-    ]);
+    const fechas = tareas.flatMap(barras).flatMap((b) => [b.inicio, b.fin]);
 
     const min = new Date(Math.min(...fechas.map((f) => f.getTime())));
     const max = new Date(Math.max(...fechas.map((f) => f.getTime())));
@@ -72,10 +77,7 @@ export default function GanttChart({ tareas, onTaskClick }: GanttChartProps) {
   }, [minDate, maxDate]);
 
   // Calcular posición y ancho de cada tarea
-  const calcularPosicion = (fechaInicio: string, fechaFin: string) => {
-    const inicio = parseDateOnly(fechaInicio);
-    const fin = parseDateOnly(fechaFin);
-
+  const calcularPosicion = (inicio: Date, fin: Date) => {
     const diasDesdeInicio = Math.ceil(
       (inicio.getTime() - minDate.getTime()) / (1000 * 60 * 60 * 24)
     );
@@ -156,7 +158,6 @@ export default function GanttChart({ tareas, onTaskClick }: GanttChartProps) {
           {/* Filas de tareas */}
           <div className="divide-y">
             {tareas.map((tarea) => {
-              const posicion = calcularPosicion(tarea.fecha_inicio, tarea.fecha_fin);
               return (
                 <div key={tarea.id} className="flex hover:bg-muted/50 transition-colors">
                   {/* Nombre de la tarea */}
@@ -194,23 +195,25 @@ export default function GanttChart({ tareas, onTaskClick }: GanttChartProps) {
                       ))}
                     </div>
 
-                    {/* Barra de la tarea */}
+                    {/* Barras de la tarea */}
+                    {barras(tarea).map(({ inicio, fin }) => (
                     <div
+                      key={inicio.getTime()}
                       className={`absolute top-1/2 -translate-y-1/2 h-8 rounded ${getColorByEjecucion(
                         tarea.ejecucion
                       )} shadow-sm flex items-center justify-center text-white text-xs font-medium cursor-pointer hover:opacity-90 transition-opacity`}
                       style={{
-                        left: posicion.left,
-                        width: posicion.width,
+                        ...calcularPosicion(inicio, fin),
                         minWidth: '40px',
                       }}
-                      title={`${formatDate(tarea.fecha_inicio)} - ${formatDate(tarea.fecha_fin)} - Click para ver detalles`}
+                      title={`${textoMeses(tarea.meses)} - Click para ver detalles`}
                       onClick={() => onTaskClick?.(tarea.id)}
                     >
                       <span className="truncate px-2">
                         {tarea.ejecucion.toFixed(0)}%
                       </span>
                     </div>
+                    ))}
                   </div>
                 </div>
               );

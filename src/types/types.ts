@@ -111,6 +111,8 @@ export interface TareaPlaneacion {
   meta: string;
   responsables_ids: string[];
   recursos: string | null;
+  /** Meses programados (1-12); la base de datos deriva de aquí las fechas. */
+  meses: number[];
   fecha_inicio: string;
   fecha_fin: string;
   bloqueada: boolean;
