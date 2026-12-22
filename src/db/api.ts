@@ -5,8 +5,10 @@ import { FunctionsHttpError } from '@supabase/supabase-js';
 import { textoMeses } from '@/lib/meses';
 import { supabase } from './supabase';
 import type {
-  AvanceOperativo, Notificacion, PlanOperativo, Profile, Proceso, ResumenPlanOperativo,
-  TareaOperativa, TipoPlanOperativo, UserRole,
+  AccionActa, AvanceOperativo, CalculoDesempeno, CompromisoDesempeno, ConceptoDesempeno,
+  EvaluacionCompleta, EvaluacionDesempeno, EvidenciaDesempeno, KpiDesempeno, Notificacion,
+  PeriodoDesempeno, PlanOperativo, PotencialidadDesempeno, Profile, Proceso, ResumenPlanOperativo,
+  TareaOperativa, TextosActaDesempeno, TipoPlanOperativo, UserRole,
 } from '@/types/types';
 
 // ============================================
@@ -101,6 +103,8 @@ export const updateUsuarioAdmin = async (
     proceso_id?: string | null;
     role?: UserRole;
     activo?: boolean;
+    /** Solo el Rector puede cambiarlo. */
+    gestiona_desempeno?: boolean;
   },
 ) => {
   const { error } = await supabase.from('profiles').update(cambios).eq('id', userId);
@@ -1605,4 +1609,147 @@ export const deleteAvanceOperativo = async (id: string) => {
   const { data, error } = await supabase.from('avances_operativos').delete().eq('id', id).select('id');
   if (error) throw error;
   exigirCambio(data, SIN_PERMISO_PLAN);
+};
+
+// ============================================
+// EVALUACIÓN DE DESEMPEÑO
+// ============================================
+// Aquí RLS no muestra todo a todos: cada quien recibe su evaluación, las de su
+// equipo, las de su proceso (líder) o todas (Talento Humano y Rector).
+
+const SIN_PERMISO_DESEMPENO = 'No tienes permiso o el acta ya no está abierta.';
+
+export type PeriodoDesempenoInput = Omit<PeriodoDesempeno, 'id'>;
+export type TablaDesempeno = 'compromisos_desempeno' | 'kpi_desempeno' | 'potencialidades_desempeno';
+export type CompromisoInput = Pick<CompromisoDesempeno, 'descripcion' | 'meta' | 'evidencia_esperada' | 'fecha_limite' | 'peso'>;
+export type KpiInput = Pick<KpiDesempeno, 'nombre' | 'formula' | 'unidad' | 'sentido' | 'meta' | 'peso'>;
+export type PotencialidadInput = Pick<PotencialidadDesempeno, 'concepto_codigo' | 'accion_mejora'>;
+
+export const getPeriodosDesempeno = async (): Promise<PeriodoDesempeno[]> => {
+  const { data, error } = await supabase
+    .from('periodos_desempeno').select('*').order('fecha_inicio', { ascending: false });
+  if (error) throw error;
+  return (data || []) as PeriodoDesempeno[];
+};
+
+export const savePeriodoDesempeno = async (id: string | null, periodo: PeriodoDesempenoInput): Promise<string> => {
+  const tabla = supabase.from('periodos_desempeno');
+  const { data, error } = await (id ? tabla.update(periodo).eq('id', id) : tabla.insert(periodo)).select('id');
+  if (error) throw error.code === '23505' ? new Error('Ya existe un periodo con ese nombre.') : error;
+  exigirCambio(data, 'No tienes permiso para administrar periodos.');
+  return (data as { id: string }[])[0].id;
+};
+
+export const getConceptosDesempeno = async (): Promise<ConceptoDesempeno[]> => {
+  const { data, error } = await supabase.from('conceptos_desempeno').select('*').order('orden');
+  if (error) throw error;
+  return (data || []) as ConceptoDesempeno[];
+};
+
+export const getEvaluacionesDesempeno = async (periodoId: string): Promise<EvaluacionDesempeno[]> => {
+  const { data, error } = await supabase
+    .from('evaluaciones_desempeno').select('*').eq('periodo_id', periodoId).order('evaluado_nombre');
+  if (error) throw error;
+  return (data || []) as EvaluacionDesempeno[];
+};
+
+/** Último jefe inmediato de cada persona, para proponerlo al abrir un periodo nuevo. */
+export const getUltimosJefes = async (): Promise<Record<string, string>> => {
+  const { data, error } = await supabase
+    .from('evaluaciones_desempeno').select('evaluado_id, jefe_id').order('created_at');
+  if (error) throw error;
+  const jefes: Record<string, string> = {};
+  (data || []).forEach(e => { if (e.evaluado_id && e.jefe_id) jefes[e.evaluado_id] = e.jefe_id; });
+  return jefes;
+};
+
+/** null si no existe o no se tiene acceso (RLS no distingue los dos casos). */
+export const getEvaluacionDesempeno = async (id: string): Promise<EvaluacionCompleta | null> => {
+  const { data, error } = await supabase
+    .from('evaluaciones_desempeno')
+    .select(`*, periodo:periodos_desempeno(*), compromisos:compromisos_desempeno(*), kpis:kpi_desempeno(*),
+      potencialidades:potencialidades_desempeno(*, concepto:conceptos_desempeno(*)),
+      evidencias:evidencias_desempeno(*), eventos:eventos_desempeno(*)`)
+    .eq('id', id)
+    .order('created_at', { referencedTable: 'compromisos' })
+    .order('created_at', { referencedTable: 'kpis' })
+    .order('created_at', { referencedTable: 'potencialidades' })
+    .order('created_at', { referencedTable: 'evidencias' })
+    .order('id', { referencedTable: 'eventos' })
+    .maybeSingle();
+  if (error) throw error;
+  return data as unknown as EvaluacionCompleta | null;
+};
+
+export const calcularDesempeno = async (id: string): Promise<CalculoDesempeno | null> => {
+  const { data, error } = await supabase.rpc('calcular_desempeno', { p_evaluacion: id });
+  if (error) throw error;
+  return ((data || []) as CalculoDesempeno[])[0] ?? null;
+};
+
+export const crearEvaluacionesDesempeno = async (
+  filas: { periodo_id: string; evaluado_id: string; jefe_id: string; aplica_kpi: boolean }[],
+) => {
+  const { error } = await supabase.from('evaluaciones_desempeno').insert(filas);
+  if (error) {
+    throw error.code === '23505'
+      ? new Error('Alguna de estas personas ya tiene evaluación en el periodo. Recarga la página.')
+      : error;
+  }
+};
+
+export const updateEvaluacionDesempeno = async (
+  id: string, cambios: Partial<TextosActaDesempeno> & { jefe_id?: string; aplica_kpi?: boolean },
+) => {
+  const { data, error } = await supabase.from('evaluaciones_desempeno').update(cambios).eq('id', id).select('id');
+  if (error) throw error;
+  exigirCambio(data, SIN_PERMISO_DESEMPENO);
+};
+
+export const deleteEvaluacionDesempeno = async (id: string) => {
+  const { data, error } = await supabase.from('evaluaciones_desempeno').delete().eq('id', id).select('id');
+  if (error) throw error;
+  exigirCambio(data, 'No se eliminó: ya tiene firmas registradas.');
+};
+
+export const agregarADesempeno = async (
+  tabla: TablaDesempeno, evaluacionId: string, fila: CompromisoInput | KpiInput | PotencialidadInput,
+) => {
+  const { error } = await supabase.from(tabla).insert({ ...fila, evaluacion_id: evaluacionId });
+  if (error) throw error.code === '23505' ? new Error('Esa potencialidad ya está en la lista.') : error;
+};
+
+export const updateEnDesempeno = async (tabla: TablaDesempeno, id: string, cambios: object) => {
+  const { data, error } = await supabase.from(tabla).update(cambios).eq('id', id).select('id');
+  if (error) throw error.code === '23505' ? new Error('Esa potencialidad ya está en la lista.') : error;
+  exigirCambio(data, SIN_PERMISO_DESEMPENO);
+};
+
+export const quitarDeDesempeno = async (tabla: TablaDesempeno, id: string) => {
+  const { data, error } = await supabase.from(tabla).delete().eq('id', id).select('id');
+  if (error) {
+    throw error.code === '23503' ? new Error('No se puede eliminar: ya tiene evidencias registradas.') : error;
+  }
+  exigirCambio(data, SIN_PERMISO_DESEMPENO);
+};
+
+export const agregarEvidenciaDesempeno = async (
+  evidencia: Pick<EvidenciaDesempeno, 'compromiso_id' | 'descripcion' | 'enlace'> & { evaluacion_id: string },
+) => {
+  const { error } = await supabase.from('evidencias_desempeno').insert(evidencia);
+  if (error) throw error;
+};
+
+export const deleteEvidenciaDesempeno = async (id: string) => {
+  const { data, error } = await supabase.from('evidencias_desempeno').delete().eq('id', id).select('id');
+  if (error) throw error;
+  exigirCambio(data, SIN_PERMISO_DESEMPENO);
+};
+
+/** Firmar, aceptar, devolver, reabrir… El servidor valida quién y cuándo. */
+export const accionActaDesempeno = async (id: string, accion: AccionActa, comentario?: string, etapa?: number) => {
+  const { error } = await supabase.rpc('accion_acta_desempeno', {
+    p_evaluacion: id, p_accion: accion, p_comentario: comentario?.trim() || null, p_etapa: etapa ?? null,
+  });
+  if (error) throw error;
 };

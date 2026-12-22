@@ -13,7 +13,8 @@ psql -d gestinova_test -f supabase/tests/01_permisos.sql
 psql -d gestinova_test -f supabase/tests/02_planes_operativos.sql   # después de 01: usa sus datos
 psql -d gestinova_test -f supabase/tests/03_proyectado_por_meses.sql
 psql -d gestinova_test -f supabase/tests/04_actividades_por_plan_operativo.sql   # usa los datos de 03
+psql -d gestinova_test -f supabase/tests/05_evaluacion_desempeno.sql   # después de 01: usa sus datos
 ```
 
-Cada bloque `--- Tn` (o `--- Pn`, `--- Mn`, `--- Vn`) indica el resultado esperado (ERROR, UPDATE 0, etc.).
+Cada bloque `--- Tn` (o `--- Pn`, `--- Mn`, `--- Vn`, `--- En`) indica el resultado esperado (ERROR, UPDATE 0, etc.).
 NO ejecutes estos archivos en el proyecto real de Supabase.

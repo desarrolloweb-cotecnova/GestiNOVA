@@ -31,6 +31,8 @@ export interface Profile {
   activo: boolean;
   created_at: string;
   updated_at: string;
+  /** Permiso de Talento Humano: administra la Evaluación de Desempeño (solo lo da el Rector). */
+  gestiona_desempeno?: boolean;
   /** Datos derivados de `procesos` (vista `perfiles_detalle`). */
   proceso?: string | null;
   macroproceso?: string | null;
@@ -200,4 +202,162 @@ export interface TareaOperativa {
   /** Meses programados (1-12) del año del plan. */
   meses: number[];
   avances: AvanceOperativo[];
+}
+
+// ---------------------------------------------------------------------------
+// Evaluación de Desempeño
+// ---------------------------------------------------------------------------
+
+/** 1 = compromisos, 2 = evaluación intermedia, 3 = evaluación final. */
+export type EtapaDesempeno = 1 | 2 | 3;
+export type EstadoDesempeno = 'borrador' | 'por_aceptar' | 'cerrada' | 'en_revision';
+export type NivelDesempeno = 'destacado' | 'satisfactorio' | 'no_satisfactorio';
+
+export interface PeriodoDesempeno {
+  id: string;
+  nombre: string;
+  fecha_inicio: string;
+  fecha_fin: string;
+  limite_compromisos: string;
+  limite_intermedia: string;
+  limite_final: string;
+  /** Pesos de quien tiene KPI; sin KPI, su peso se suma al de compromisos. */
+  peso_compromisos: number;
+  peso_kpi: number;
+  peso_potencialidades: number;
+  peso_coevaluacion: number;
+}
+
+export interface ConceptoDesempeno {
+  codigo: string;
+  categoria: string;
+  nombre: string;
+  definicion: string;
+  orden: number;
+}
+
+/** Textos que escribe el jefe en las actas 2 y 3. */
+export interface TextosActaDesempeno {
+  conclusiones_intermedia: string | null;
+  acuerdos_intermedia: string | null;
+  sintesis_resultados: string | null;
+  fortalezas: string | null;
+  aspectos_mejorar: string | null;
+  necesidades_formacion: string | null;
+  observaciones_finales: string | null;
+}
+
+export interface EvaluacionDesempeno extends TextosActaDesempeno {
+  id: string;
+  periodo_id: string;
+  evaluado_id: string | null;
+  jefe_id: string | null;
+  proceso_id: string | null;
+  /** Nombres y cargos copiados al crearla: el acta no cambia si cambia el perfil. */
+  evaluado_nombre: string;
+  evaluado_cargo: string | null;
+  jefe_nombre: string;
+  jefe_cargo: string | null;
+  proceso_nombre: string | null;
+  aplica_kpi: boolean;
+  etapa: EtapaDesempeno;
+  estado: EstadoDesempeno;
+  coevaluacion_omitida: boolean;
+  resultado: number | null;
+  nivel: NivelDesempeno | null;
+}
+
+export interface CompromisoDesempeno {
+  id: string;
+  evaluacion_id: string;
+  descripcion: string;
+  meta: string;
+  evidencia_esperada: string;
+  fecha_limite: string | null;
+  peso: number;
+  avance_intermedio: number | null;
+  observacion_intermedia: string | null;
+  cumplimiento_jefe: number | null;
+  cumplimiento_auto: number | null;
+  observacion_final: string | null;
+}
+
+export interface KpiDesempeno {
+  id: string;
+  evaluacion_id: string;
+  nombre: string;
+  formula: string;
+  unidad: string;
+  /** mayor = mejor si sube; menor = mejor si baja. */
+  sentido: 'mayor' | 'menor';
+  meta: number;
+  peso: number;
+  resultado_intermedio: number | null;
+  observacion_intermedia: string | null;
+  resultado_final: number | null;
+  observacion_final: string | null;
+  /** % frente a la meta; los calcula la base de datos. */
+  cumplimiento_intermedio: number | null;
+  cumplimiento_final: number | null;
+}
+
+export interface PotencialidadDesempeno {
+  id: string;
+  evaluacion_id: string;
+  concepto_codigo: string;
+  accion_mejora: string;
+  observacion_intermedia: string | null;
+  valor_jefe: number | null;
+  valor_auto: number | null;
+  observacion_final: string | null;
+  concepto: ConceptoDesempeno;
+}
+
+export interface EvidenciaDesempeno {
+  id: string;
+  compromiso_id: string;
+  descripcion: string;
+  enlace: string | null;
+  etapa: EtapaDesempeno;
+  created_by: string | null;
+  autor_nombre: string;
+  created_at: string;
+}
+
+export type AccionActa = 'firma_jefe' | 'acepta' | 'desacuerdo' | 'devuelve' | 'cierre_sin_firma'
+  | 'reabre' | 'omite_coevaluacion' | 'solicita_revision' | 'confirma_resultado';
+
+export interface EventoDesempeno {
+  id: number;
+  etapa: EtapaDesempeno;
+  accion: AccionActa;
+  comentario: string | null;
+  user_id: string | null;
+  nombre: string;
+  cargo: string | null;
+  created_at: string;
+}
+
+export interface EvaluacionCompleta extends EvaluacionDesempeno {
+  periodo: PeriodoDesempeno;
+  compromisos: CompromisoDesempeno[];
+  kpis: KpiDesempeno[];
+  potencialidades: PotencialidadDesempeno[];
+  evidencias: EvidenciaDesempeno[];
+  eventos: EventoDesempeno[];
+}
+
+/** RPC `calcular_desempeno`: todo de 0 a 100; null = falta algo por calificar. */
+export interface CalculoDesempeno {
+  compromisos_intermedio: number | null;
+  kpi_intermedio: number | null;
+  compromisos_jefe: number | null;
+  compromisos_auto: number | null;
+  kpi_final: number | null;
+  potencialidades_jefe: number | null;
+  potencialidades_auto: number | null;
+  nota_jefe: number | null;
+  nota_auto: number | null;
+  resultado: number | null;
+  nivel: NivelDesempeno | null;
 }
