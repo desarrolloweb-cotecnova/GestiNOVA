@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
-  deleteAvanceOperativo, deleteTareaOperativa, getActiveProfiles, getPerfilesBasicos, getPlanOperativo,
+  deleteAvanceOperativo, deleteTareaOperativa, getActividadesDePlanOperativo, getActiveProfiles, getPerfilesBasicos, getPlanOperativo,
   getTareasOperativas, type PerfilBasico,
 } from '@/db/api';
 import { useAuth } from '@/contexts/AuthContext';
@@ -68,6 +68,7 @@ export default function PlanOperativoPage() {
   const [plan, setPlan] = useState<PlanOperativo | null>(null);
   const [tareas, setTareas] = useState<TareaOperativa[]>([]);
   const [nombres, setNombres] = useState<Record<string, PerfilBasico>>({});
+  const [actividades, setActividades] = useState<{ id: string; descripcion: string }[]>([]);
   const [personas, setPersonas] = useState<Profile[]>([]);
   const [cargando, setCargando] = useState(true);
   const [mesElegido, setMesElegido] = useState<number | null>(null);
@@ -79,7 +80,8 @@ export default function PlanOperativoPage() {
     try {
       const p = await getPlanOperativo(planId);
       if (p) {
-        const lista = await getTareasOperativas(planId);
+        const [lista, vinculadas] = await Promise.all([getTareasOperativas(planId), getActividadesDePlanOperativo(planId)]);
+        setActividades(vinculadas);
         setNombres(await getPerfilesBasicos(lista.flatMap(t => t.responsables_ids)));
         setTareas(lista);
       }
@@ -152,6 +154,12 @@ export default function PlanOperativoPage() {
           {plan.proceso.nombre} · Responsable: {plan.responsable?.nombre_completo ?? 'sin asignar'}
         </p>
         {plan.objetivo && <p className="mt-1 text-sm">{plan.objetivo}</p>}
+        {actividades.length > 0 && (
+          <p className="mt-1 text-sm">
+            <span className="text-muted-foreground">Mide la ejecución en el plan de acción de:</span>{' '}
+            {actividades.map(a => a.descripcion).join(' · ')}
+          </p>
+        )}
       </div>
 
       {plan.bloqueado && (
