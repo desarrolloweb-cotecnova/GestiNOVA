@@ -121,6 +121,8 @@ export default function TareasPage() {
             )
           )
         `)
+        // Las de actividades medidas con un plan operativo no cuentan: se reportan allá.
+        .is('actividad.plan_operativo_id', null)
         .contains('responsables_ids', [profile?.id]);
 
       if (error) throw error;

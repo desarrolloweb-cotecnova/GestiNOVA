@@ -46,6 +46,7 @@ import {
 } from 'lucide-react';
 import MultiSelect from '@/components/ui/multi-select';
 import TareasTable from '@/components/di/TareasTable';
+import { FuenteEjecucion } from '@/components/di/FuenteEjecucion';
 import * as api from '@/db/api';
 import type { Profile, Proceso } from '@/types/types';
 import { esperado, mesDelPlan, textoMeses } from '@/lib/meses';
@@ -89,6 +90,8 @@ interface ActividadPlaneacion {
   bloqueada?: boolean;
   created_at: string;
   tareas?: TareaPlaneacion[];
+  /** null: se mide con sus tareas; si no, con ese plan operativo. */
+  plan_operativo: { id: string; nombre: string } | null;
 }
 
 interface TareaPlaneacion {
@@ -107,8 +110,8 @@ interface TareaPlaneacion {
 }
 
 // % proyectado de una actividad al mes de corte: promedio simple de lo esperado en
-// sus tareas. Misma regla que `calcular_proyectado_actividad` (00012).
-function calcularProyectado(tareas: TareaPlaneacion[], mes: number): number | null {
+// las tareas que la miden. Misma regla que `calcular_proyectado_actividad` (00013).
+function calcularProyectado(tareas: { meses: number[] }[], mes: number): number | null {
   if (tareas.length === 0) return null;
   return tareas.reduce((suma, t) => suma + esperado(t.meses, mes), 0) / tareas.length;
 }
@@ -167,6 +170,7 @@ export default function PlaneacionPage() {
   const [actividadesByEstrategia, setActividadesByEstrategia] = useState<Record<string, ActividadPlaneacion[]>>({});
   const [tareasByActividad, setTareasByActividad] = useState<Record<string, TareaPlaneacion[]>>({});
   const [usuarios, setUsuarios] = useState<Profile[]>([]);
+  const [planesOperativos, setPlanesOperativos] = useState<api.PlanParaMedir[]>([]);
   
   // Estado selector de mes/año para % proyectado (persiste en localStorage)
   const [mesProyectado, setMesProyectado] = useState<number>(() => {
@@ -229,6 +233,25 @@ export default function PlaneacionPage() {
       loadProyectos(selectedPeriodo.id);
     }
   }, [selectedPeriodo]);
+
+  // Planes operativos con los que se puede medir una actividad de este plan de acción
+  useEffect(() => {
+    setPlanesOperativos([]);
+    if (!selectedPeriodo) return;
+    let vigente = true;
+    api.getPlanesParaMedir(selectedPeriodo.proceso_id, selectedPeriodo.año)
+      .then((planes) => { if (vigente) setPlanesOperativos(planes); })
+      .catch((error) => toast({
+        title: 'No se pudieron cargar los planes operativos', description: error.message, variant: 'destructive',
+      }));
+    return () => { vigente = false; };
+  }, [selectedPeriodo]);
+
+  /** Tareas que miden la actividad: las propias o las del plan operativo vinculado. */
+  const tareasQueMiden = (actividad: ActividadPlaneacion): { meses: number[] }[] =>
+    actividad.plan_operativo
+      ? planesOperativos.find((p) => p.id === actividad.plan_operativo?.id)?.tareas ?? []
+      : tareasByActividad[actividad.id] ?? [];
 
   const loadInitialData = async () => {
     try {
@@ -875,8 +898,17 @@ export default function PlaneacionPage() {
             doc.text(`Ponderación: ${actividad.ponderacion}% | Ejecución: ${(ejecucionesByActividad[actividad.id] || 0).toFixed(1)}%`, margin + 15, yPos);
             yPos += 6;
 
-            // Tareas
-            const tareas = tareasByActividad[actividad.id] || [];
+            if (actividad.plan_operativo) {
+              const planLines = doc.splitTextToSize(
+                `Se ejecuta mediante el plan operativo: ${actividad.plan_operativo.nombre} | Meses programados: ${textoMeses(Array.from(new Set(tareasQueMiden(actividad).flatMap((t) => t.meses))))}`,
+                maxWidth - 20,
+              );
+              doc.text(planLines, margin + 15, yPos);
+              yPos += planLines.length * 4 + 2;
+            }
+
+            // Tareas (las propias no cuentan si la mide un plan operativo)
+            const tareas = actividad.plan_operativo ? [] : tareasByActividad[actividad.id] || [];
             if (tareas.length > 0) {
               tareas.forEach((tarea, tIdx) => {
                 checkNewPage(15);
@@ -1727,14 +1759,14 @@ export default function PlaneacionPage() {
                                                     
                                                     {/* Meses programados: meses en que alguna tarea se ejecuta */}
                                                     {(() => {
-                                                      const meses = Array.from(new Set((tareasByActividad[actividad.id] ?? []).flatMap((t) => t.meses)));
+                                                      const meses = Array.from(new Set(tareasQueMiden(actividad).flatMap((t) => t.meses)));
                                                       if (meses.length === 0) {
                                                         return (
                                                           <div className="flex items-start gap-1">
                                                             <div className="h-3 w-3 mt-0.5 shrink-0" />
                                                             <div>
                                                               <span className="font-semibold text-muted-foreground">Meses programados:</span>{' '}
-                                                              <span className="text-muted-foreground italic text-xs">Sin tareas asignadas</span>
+                                                              <span className="text-muted-foreground italic text-xs">{actividad.plan_operativo ? 'El plan operativo aún no tiene tareas' : 'Sin tareas asignadas'}</span>
                                                             </div>
                                                           </div>
                                                         );
@@ -1755,7 +1787,7 @@ export default function PlaneacionPage() {
                                                     {/* Proyectado - visible para todos los usuarios */}
                                                     {(() => {
                                                       const proyectado = calcularProyectado(
-                                                        tareasByActividad[actividad.id] ?? [],
+                                                        tareasQueMiden(actividad),
                                                         mesDelPlan(selectedPeriodo.año, añoProyectado, mesProyectado),
                                                       );
                                                       if (proyectado === null) return null;
@@ -1776,7 +1808,7 @@ export default function PlaneacionPage() {
                                                     {/* Pendiente - visible para todos los usuarios */}
                                                     {(() => {
                                                       const proyectado = calcularProyectado(
-                                                        tareasByActividad[actividad.id] ?? [],
+                                                        tareasQueMiden(actividad),
                                                         mesDelPlan(selectedPeriodo.año, añoProyectado, mesProyectado),
                                                       );
                                                       if (proyectado === null) return null;
@@ -1851,8 +1883,19 @@ export default function PlaneacionPage() {
                                                 </div>
                                               </div>
                                               
-                                              {/* Tareas Section */}
-                                              <div className="mt-4 pt-4 border-t">
+                                              {/* Con qué se mide, y las tareas propias */}
+                                              <div className="mt-4 pt-4 border-t space-y-2">
+                                                <FuenteEjecucion
+                                                  actividad={actividad}
+                                                  planes={planesOperativos}
+                                                  tareasPropias={(tareasByActividad[actividad.id] || []).length}
+                                                  editable={canEditTareas && (!actividad.bloqueada || isRector)}
+                                                  onCambio={async () => {
+                                                    await loadActividades(estrategia.id);
+                                                    await recargarActividad(actividad.id, estrategia.id, proyecto.id);
+                                                  }}
+                                                />
+                                                {(!actividad.plan_operativo || (tareasByActividad[actividad.id] || []).length > 0) && (
                                                 <Collapsible
                                                   open={openActividades[actividad.id]}
                                                   onOpenChange={(open) =>
@@ -1872,7 +1915,10 @@ export default function PlaneacionPage() {
                                                       <span className="font-semibold">
                                                         Tareas ({(tareasByActividad[actividad.id] || []).length})
                                                       </span>
-                                                      {tareasByActividad[actividad.id] && tareasByActividad[actividad.id].length > 0 && (
+                                                      {actividad.plan_operativo && (
+                                                        <span className="ml-2 text-xs text-muted-foreground">no cuentan en la ejecución</span>
+                                                      )}
+                                                      {!actividad.plan_operativo && tareasByActividad[actividad.id] && tareasByActividad[actividad.id].length > 0 && (
                                                         <Badge variant="secondary" className="ml-2">
                                                           Ejecución: {
                                                             (tareasByActividad[actividad.id].reduce((sum, t) => sum + (t.ejecucion || 0), 0) / 
@@ -1884,7 +1930,7 @@ export default function PlaneacionPage() {
                                                   </CollapsibleTrigger>
                                                   <CollapsibleContent className="mt-2">
                                                     <TareasTable
-                                                      canEdit={canEditTareas}
+                                                      canEdit={canEditTareas && !actividad.plan_operativo}
                                                       actividadId={actividad.id}
                                                       tareas={tareasByActividad[actividad.id] || []}
                                                       usuarios={usuarios}
@@ -1944,6 +1990,7 @@ export default function PlaneacionPage() {
                                                     />
                                                   </CollapsibleContent>
                                                 </Collapsible>
+                                                )}
                                               </div>
                                             </CardContent>
                                           </Card>

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
@@ -647,9 +647,17 @@ export default function MapaProcesosPage() {
                                                           </div>
                                                         </div>
                                                         
-                                                        {/* Tareas */}
+                                                        {/* Tareas (o el plan operativo que las reemplaza) */}
                                                         <CollapsibleContent>
-                                                          {actividad.tareas && actividad.tareas.length > 0 && (
+                                                          {actividad.plan_operativo && (
+                                                            <p className="mt-4 ml-8 text-xs">
+                                                              <span className="font-semibold text-muted-foreground">Se ejecuta mediante el plan operativo:</span>{' '}
+                                                              <Link to={`/panel/planes-operativos/${actividad.plan_operativo.id}`} className="font-medium text-primary hover:underline">
+                                                                {actividad.plan_operativo.nombre}
+                                                              </Link>
+                                                            </p>
+                                                          )}
+                                                          {!actividad.plan_operativo && actividad.tareas && actividad.tareas.length > 0 && (
                                                             <div className="mt-4 ml-8 space-y-2">
                                                               <h5 className="text-xs font-semibold text-muted-foreground mb-2">Tareas:</h5>
                                                               {actividad.tareas.map((tarea: any, tareaIdx: number) => (
