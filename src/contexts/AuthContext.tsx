@@ -80,6 +80,8 @@ interface AuthContextType {
   isPlanner: boolean;
   /** Rector o Admin General: usuarios, estructura organizacional, monitoreo. */
   canConfigure: boolean;
+  /** Rector o permiso de Talento Humano: administra la Evaluación de Desempeño. */
+  gestionaDesempeno: boolean;
   /** Momento (epoch ms) en que caduca la sesión; null si no hay sesión. */
   sessionExpiresAt: number | null;
 }
@@ -206,12 +208,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const isFullAccess = hasRole(profile, FULL_ACCESS_ROLES);
   const isPlanner = hasRole(profile, PLANNER_ROLES);
   const canConfigure = hasRole(profile, CONFIG_ROLES);
+  const gestionaDesempeno = profile?.role === 'rector' || !!profile?.gestiona_desempeno;
 
   return (
     <AuthContext.Provider value={{
       user, profile, loading,
       signInWithGoogle, signOut, refreshProfile,
-      isFullAccess, isPlanner, canConfigure, sessionExpiresAt,
+      isFullAccess, isPlanner, canConfigure, gestionaDesempeno, sessionExpiresAt,
     }}>
       {children}
     </AuthContext.Provider>

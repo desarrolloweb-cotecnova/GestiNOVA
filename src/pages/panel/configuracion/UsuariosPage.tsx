@@ -39,10 +39,12 @@ interface FormUsuario {
   role: UserRole;
   proceso_id: string;
   activo: boolean;
+  gestiona_desempeno: boolean;
 }
 
 export default function UsuariosPage() {
   const { profile: yo } = useAuth();
+  const esRector = yo?.role === 'rector';
   const [usuarios, setUsuarios] = useState<Profile[]>([]);
   const [procesos, setProcesos] = useState<Proceso[]>([]);
   const [loading, setLoading] = useState(true);
@@ -87,6 +89,7 @@ export default function UsuariosPage() {
       proceso_id: u.proceso_id ?? SIN_PROCESO,
       // Para un usuario inactivo el botón dice "Activar": se propone activarlo.
       activo: true,
+      gestiona_desempeno: !!u.gestiona_desempeno,
     });
   };
 
@@ -104,6 +107,8 @@ export default function UsuariosPage() {
         role: form.role,
         proceso_id: form.proceso_id === SIN_PROCESO ? null : form.proceso_id,
         activo: form.activo,
+        // Solo el Rector lo asigna (la base de datos también lo exige).
+        ...(esRector && { gestiona_desempeno: form.gestiona_desempeno }),
       });
       toast.success('Usuario actualizado');
       setEditando(null);
@@ -208,6 +213,7 @@ export default function UsuariosPage() {
                         </TableCell>
                         <TableCell>
                           <Badge variant="outline" className="whitespace-nowrap">{ROLE_LABELS[u.role]}</Badge>
+                          {u.gestiona_desempeno && <p className="mt-1 text-xs text-muted-foreground">Talento Humano</p>}
                         </TableCell>
                         <TableCell className="hidden md:table-cell text-sm text-muted-foreground">
                           {u.proceso ?? '—'}
@@ -309,9 +315,25 @@ export default function UsuariosPage() {
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-muted-foreground">
-                  El Líder de proceso gestiona las tareas de los planes de su proceso.
+                  El Líder de proceso gestiona las tareas de los planes de su proceso y consulta las
+                  evaluaciones de desempeño de su personal.
                 </p>
               </div>
+              {esRector && form.role !== 'rector' && (
+                <div className="flex items-start gap-3 rounded-lg border p-3">
+                  <Switch
+                    id="gestiona-desempeno"
+                    checked={form.gestiona_desempeno}
+                    onCheckedChange={v => setForm({ ...form, gestiona_desempeno: v })}
+                  />
+                  <div className="space-y-1">
+                    <Label htmlFor="gestiona-desempeno">Talento Humano</Label>
+                    <p className="text-xs text-muted-foreground">
+                      Administra la Evaluación de Desempeño y ve los resultados de todo el personal.
+                    </p>
+                  </div>
+                </div>
+              )}
             </div>
           )}
           <DialogFooter>

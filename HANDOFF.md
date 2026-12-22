@@ -5,7 +5,8 @@ continuar el desarrollo desde la nueva cuenta de Claude
 (`desarrolloweb@cotecnova.edu.co`), separada de las actividades de Rectoría.
 **Actualización 22 de diciembre de 2026:** se añadieron las migraciones `00011`
 (planes operativos), `00012` (proyectado por meses programados) y `00013` (actividades
-medidas con un plan operativo); ver §1, §2, §3 y §5.4.
+medidas con un plan operativo); ver §1, §2, §3 y §5.4. Se añadió también el módulo
+**Evaluación de Desempeño** (`00014`), ya aplicado en el proyecto `GestiNOVA` de Supabase.
 
 Arquitectura, comandos, esquema, roles y RLS: ver **[CLAUDE.md](CLAUDE.md)**.
 Guía de puesta en marcha paso a paso: **[docs/MIGRACION.md](docs/MIGRACION.md)**.
@@ -39,6 +40,7 @@ T1–T21) se ejecutan con el resultado esperado sobre PostgreSQL 16 local.
 | Mapa de Procesos (personas y planes por eje/macroproceso/proceso) | `/panel/mapa-procesos` | ✅ Código listo |
 | Planes de Acción (Periodo → Proyecto → Estrategia → Actividad → Tarea, bloqueo) | `/panel/planeacion` | ✅ Código listo (heredada, corregida) |
 | Planes Operativos (formato único por fuente, avance mensual) | `/panel/planes-operativos` | ✅ Código listo — requiere `00011`–`00013` en la base de datos |
+| Evaluación de Desempeño (compromisos, evaluación intermedia y final, actas PDF, Excel) | `/panel/desempeno` | ✅ Código listo y probado en local — `00014` aplicada (2026-12-22); ⏳ falta publicar el frontend |
 | Seguimiento (revisión de dirección, bloqueo de avances) | `/panel/seguimiento` | ✅ Código listo (heredada, corregida) |
 | Reportes (ejecución vs. proyectado, PDF y Excel) | `/panel/reportes` | ✅ Código listo (heredada, corregida) |
 | Configuración → Usuarios (activar, rol, proceso, reset 2FA, borrar) | `/panel/configuracion/usuarios` | ✅ Código listo — ⚠️ reset 2FA no cierra sesiones (§2) |
@@ -78,7 +80,7 @@ con datos reales): es el siguiente hito.
 
 ### Supabase: proyecto real
 - [x] **El proyecto real es `GestiNOVA`, ref `grmxzkhwxxmnvdenyarl`** (verificado el 2026-12-22): es al que
-      se conecta el sitio oficial, `https://gestinova.cotecnova.edu.co`, y tiene aplicadas `00001`–`00013`.
+      se conecta el sitio oficial, `https://gestinova.cotecnova.edu.co`, y tiene aplicadas `00001`–`00014`.
 - [ ] Hay un segundo proyecto, `gesti-nova` (ref `xjeqfuyzauibttoijalx`), que el sitio oficial **no** usa,
       aunque la Supabase CLI de un equipo quedó vinculada a él. Vincularla al real
       (`npx supabase link --project-ref grmxzkhwxxmnvdenyarl`) antes de otro `db push`, y no eliminar
@@ -97,6 +99,17 @@ con datos reales): es el siguiente hito.
 - [ ] Probar con una cuenta real (Google): crear un plan operativo, vincularlo y revisar Reportes.
 - [ ] Valorar incluir las tareas operativas en Mis Tareas, Seguimiento y la alerta
       diaria de vencimientos.
+
+### Evaluación de Desempeño (uso en 2027)
+- [x] `00014` aplicada en `GestiNOVA` (ref `grmxzkhwxxmnvdenyarl`) el 2026-12-22 con el conector de Supabase y
+      comparada con la base local de pruebas: idéntica. En `gesti-nova` no se aplicó.
+- [ ] Publicar el frontend (rama `claude/gifted-feynman-82xrwt` → `developer` → `main`).
+- [ ] Rector: activar **Talento Humano** a quien corresponda en Configuración → Usuarios.
+- [ ] Talento Humano: crear el periodo 2027 y agregar a los colaboradores con su jefe inmediato.
+- [ ] Probar un ciclo con cuentas reales de Google.
+- [ ] Decidir si se impide que el Admin General asigne el rol Rector: hoy puede, y por esa vía llegaría a ver
+      las evaluaciones.
+- [ ] Valorar recordatorios automáticos de las fechas límite (hoy solo se marcan como vencidas).
 
 ### Código / deuda técnica
 - [x] *(Corregido en `00009`.)* **`reset-user-mfa` llama a la RPC `admin_revoke_user_sessions`, que no
@@ -185,6 +198,9 @@ con datos reales): es el siguiente hito.
 | Eliminar y bloquear planes operativos: **solo el Rector** (no el Admin General) | Decisión de Rectoría; plan bloqueado = congelado para todos. |
 | Proyectado de los planes de acción por meses programados (`00012`), ponderado hacia arriba | El cálculo por días hacía "avanzar" meses sin actividad y perdía las ponderaciones; ahora es comparable con la ejecución. |
 | Una actividad se mide con **una** fuente: sus tareas o un plan operativo (`00013`) | Evita registrar dos veces lo mismo; las tareas propias se conservan y vuelven a contar al desvincular. |
+| Evaluación de desempeño: 60/20/20 con KPI, 80/20 sin KPI; jefe 80 % y autoevaluación 20 % (`00014`) | Decisión de Rectoría (2026-12). Los KPI solo aplican a jefes de área o de proceso y se pactan en cada evaluación. |
+| Evaluaciones visibles solo para el colaborador, su jefe inmediato, el líder del proceso, Talento Humano y el Rector | Decisión de Rectoría: son datos personales; el Admin General no las ve. |
+| Actas firmadas en la aplicación (con desacuerdo y solicitud de revisión) y PDF | Decisión de Rectoría; reemplaza el formato en papel del instructivo de 2023. |
 
 ---
 
@@ -289,7 +305,8 @@ iniciar sesión en Supabase y Vercel con la cuenta del proyecto.
 | `supabase/migrations/00011_planes_operativos.sql` | Planes operativos: tipos, planes, tareas, avances, permisos y resumen |
 | `supabase/migrations/00012_proyectado_por_meses.sql` | `meses` en `tareas_planeacion` y proyectado por meses programados |
 | `supabase/migrations/00013_actividades_plan_operativo.sql` | Actividad medida con un plan operativo (`plan_operativo_id`, `vincular_plan_operativo`) |
-| `supabase/sql_editor/1_verificar_migraciones.sql` | Solo lectura: qué migraciones (00001–00013) y si `pg_cron` están en Supabase |
+| `supabase/migrations/00014_evaluacion_desempeno.sql` | Evaluación de desempeño: periodos, compromisos, KPI, potencialidades, evidencias, firmas y permisos |
+| `supabase/sql_editor/1_verificar_migraciones.sql` | Solo lectura: qué migraciones (00001–00014) y si `pg_cron` están en Supabase |
 | `supabase/sql_editor/2_aplicar_00011_00012_00013.sql` | Las tres migraciones en una sola transacción, para el SQL Editor |
 | `supabase/tests/00_stub_supabase.sql` + `01_permisos.sql` | Simulación de Supabase y casos de permisos en PostgreSQL local |
 | `api/keepalive.js`, `.github/workflows/supabase-keepalive.yml` | Keepalive |

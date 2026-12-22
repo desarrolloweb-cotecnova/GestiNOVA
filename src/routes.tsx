@@ -12,6 +12,8 @@ const MapaProcesosPage = lazy(() => import('./pages/panel/MapaProcesosPage'));
 const PlaneacionPage = lazy(() => import('./pages/panel/PlaneacionPage'));
 const PlanesOperativosPage = lazy(() => import('./pages/panel/PlanesOperativosPage'));
 const PlanOperativoPage = lazy(() => import('./pages/panel/PlanOperativoPage'));
+const DesempenoPage = lazy(() => import('./pages/panel/DesempenoPage'));
+const EvaluacionDesempenoPage = lazy(() => import('./pages/panel/EvaluacionDesempenoPage'));
 const SeguimientoPage = lazy(() => import('./pages/panel/SeguimientoPage'));
 const ReportesPage = lazy(() => import('./pages/panel/ReportesPage'));
 const UsuariosPage = lazy(() => import('./pages/panel/configuracion/UsuariosPage'));
@@ -44,6 +46,8 @@ export const panelRoutes: RouteConfig[] = [
   { name: 'Planes Operativos', path: '/panel/planes-operativos', element: <PlanesOperativosPage /> },
   { name: 'Plan Operativo', path: '/panel/planes-operativos/:planId', element: <PlanOperativoPage /> },
   { name: 'Mis Tareas', path: '/panel/tareas', element: <TareasPage /> },
+  { name: 'Evaluación de Desempeño', path: '/panel/desempeno', element: <DesempenoPage /> },
+  { name: 'Evaluación', path: '/panel/desempeno/:evaluacionId', element: <EvaluacionDesempenoPage /> },
   { name: 'Seguimiento', path: '/panel/seguimiento', element: <SeguimientoPage /> },
   { name: 'Reportes', path: '/panel/reportes', element: <ReportesPage /> },
   { name: 'Configuración', path: '/panel/configuracion', element: <Navigate to="/panel/configuracion/usuarios" replace /> },

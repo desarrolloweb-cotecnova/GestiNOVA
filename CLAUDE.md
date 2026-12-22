@@ -75,18 +75,18 @@ src/
 │   ├── ui/                         # shadcn/ui (no editar salvo necesidad; excluido del typecheck)
 │   ├── layouts/AppLayout.tsx       # Layout del panel: menú por rol, MfaGuard, cuenta pendiente
 │   ├── auth/                       # MfaGuard, MfaEnrollCard, MfaVerifyCard, AuthenticatorApps
-│   ├── di/                         # TareasTable, RegistroAvanceDialog, GanttChart, SelectorMeses; planes-operativos/ (diálogos del módulo)
+│   ├── di/                         # TareasTable, RegistroAvanceDialog, GanttChart, SelectorMeses; planes-operativos/ y desempeno/ (componentes de cada módulo)
 │   ├── common/                     # NotificacionesBell (realtime), SessionExpiryNotice, PageMeta
 │   └── RoleGuard.tsx               # Protección de secciones por rol (UX)
 ├── hooks/                          # use-session-expiry, use-debounce, use-mobile, use-toast
-├── lib/                            # mfa, session-policy (8 h), dateUtils, assets (logos), utils
+├── lib/                            # desempeno y desempenoPdf (evaluación de desempeño), mfa, session-policy (8 h), dateUtils, assets (logos), utils
 ├── pages/                          # LoginPage, AuthCallbackPage, CuentaPendientePage, NotFound
-├── pages/panel/                    # Dashboard, Tareas, MapaProcesos, Planeacion, PlanesOperativos, PlanOperativo, Seguimiento,
+├── pages/panel/                    # Dashboard, Tareas, MapaProcesos, Planeacion, PlanesOperativos, PlanOperativo, Desempeno, EvaluacionDesempeno, Seguimiento,
 │                                   # Reportes, Perfil, Seguridad
 ├── pages/panel/configuracion/      # Usuarios, Procesos (estructura organizacional), Monitoreo
 └── types/types.ts                  # UserRole, Profile y constantes de roles
 supabase/
-├── migrations/   # 00001…00013 — fuente de verdad del esquema (00001–00006 consolidadas; 00007+ incrementales e idempotentes)
+├── migrations/   # 00001…00014 — fuente de verdad del esquema (00001–00006 consolidadas; 00007+ incrementales e idempotentes)
 ├── sql_editor/   # Scripts para pegar en el SQL Editor: verificar qué migraciones están aplicadas (solo lectura) y aplicar 00011–00013 en una transacción
 ├── functions/    # delete-user, reset-user-mfa, supabase-monitor (Deno)
 ├── tests/        # Pruebas de permisos sobre PostgreSQL local (stub de Supabase + casos T1–T21)
@@ -174,6 +174,10 @@ psql -d gestinova_test -f supabase/tests/04_actividades_por_plan_operativo.sql  
 ```
 
 ```bash
+psql -d gestinova_test -f supabase/tests/05_evaluacion_desempeno.sql   # usa los datos de 01
+```
+
+```bash
 dropdb gestinova_test
 ```
 
@@ -230,7 +234,7 @@ aplicarse una sola vez sobre una base vacía.
 
 ### Base de datos
 - Cada cambio de esquema = **nuevo archivo** `supabase/migrations/000NN_descripcion.sql`
-  (siguiente número libre; el último es `00013`). Nunca editar una migración ya aplicada.
+  (siguiente número libre; el último es `00014`). Nunca editar una migración ya aplicada.
 - Encabezado de comentario que explique problema, decisión y cómo ejecutarla.
 - Las **nuevas** migraciones deben ser idempotentes (`IF NOT EXISTS`,
   `DROP POLICY IF EXISTS` + `CREATE POLICY`, `CREATE OR REPLACE FUNCTION`).
@@ -321,6 +325,34 @@ conservan pero no cuentan, y no aparecen en Inicio, Mis Tareas ni en las alertas
 plan vinculado no se puede eliminar ni cambiar de proceso o año. Las tareas operativas aún no aparecen en
 Mis Tareas, Seguimiento ni en las alertas.
 
+### Evaluación de desempeño (00014)
+Ciclo anual por colaborador en tres etapas, cada una con un acta que se firma en la aplicación:
+**1** compromisos → **2** evaluación intermedia → **3** evaluación final. Estados del acta: `borrador` →
+`por_aceptar` (firmó el jefe) → `cerrada` (firmó el colaborador); la final admite además `en_revision`.
+No tiene relación con los planes de acción ni con `planes_operativos`: el "Plan Operativo de Desempeño"
+son los compromisos de la evaluación.
+
+| Tabla | Propósito |
+|---|---|
+| `periodos_desempeno` | Vigencia, fechas límite (solo avisan) y pesos. Los pesos no cambian cuando hay actas firmadas. |
+| `conceptos_desempeno` | 35 potencialidades sembradas (Valores, Principios, Saberes, Habilidades, Aptitudes). |
+| `evaluaciones_desempeno` | Una por colaborador y periodo: evaluado, jefe inmediato, proceso, `aplica_kpi`, etapa, estado, conclusiones y resultado. |
+| `compromisos_desempeno` | De 3 a 5, pesos que suman 100; avance intermedio y calificación del jefe y propia. |
+| `kpi_desempeno` | Solo si `aplica_kpi` (jefes); pesos que suman 100; cumplimiento calculado. |
+| `potencialidades_desempeno` | De 1 a 5, con compromiso de mejora; se califican de 1 a 5 (×20). |
+| `evidencias_desempeno` | Enlaces de soporte por compromiso, desde que se firman los compromisos y mientras el acta esté abierta. |
+| `eventos_desempeno` | Historial de firmas y cambios; no se puede modificar. |
+
+- **Calificación:** jefes 60 % compromisos + 20 % KPI + 20 % potencialidades; sin KPI, 80 % + 20 %. Resultado =
+  80 % jefe inmediato + 20 % autoevaluación. Destacado ≥ 90, satisfactorio ≥ 66. La calcula `calcular_desempeno`.
+- **Las firmas y los cambios de etapa solo pasan por `accion_acta_desempeno`** (firmar, aceptar, desacuerdo,
+  devolver, cerrar sin firma, reabrir, omitir autoevaluación, pedir revisión, confirmar resultado). El cliente
+  no puede escribir etapa, estado ni resultado (GRANT por columna + triggers).
+- **Quién ve una evaluación** (`ve_evaluacion_de`): el colaborador, su jefe inmediato, el líder de su proceso,
+  Talento Humano y el Rector. **El Admin General no**, a diferencia del resto de la aplicación.
+- **Talento Humano** no es un rol: es `profiles.gestiona_desempeno`, que solo cambia el Rector. Administra
+  periodos y evaluaciones, salvo la suya propia. Las revisiones del resultado solo las resuelve el Rector.
+
 ### Seguimiento (00003)
 | Tabla | Columnas clave |
 |---|---|
@@ -329,13 +361,13 @@ Mis Tareas, Seguimiento ni en las alertas.
 ### Notificaciones (00005)
 | Tabla | Columnas clave |
 |---|---|
-| `notificaciones` | `user_id → profiles` (CASCADE), `tipo` (`tarea_asignada`, `revision_direccion`, `cuenta_activada`, `tarea_por_vencer`), `titulo`, `mensaje`, `link`, `leida`, `created_at`. En la publicación `supabase_realtime`. |
+| `notificaciones` | `user_id → profiles` (CASCADE), `tipo` (`tarea_asignada`, `revision_direccion`, `cuenta_activada`, `tarea_por_vencer`, `evaluacion_desempeno`), `titulo`, `mensaje`, `link`, `leida`, `created_at`. En la publicación `supabase_realtime`. |
 
 ### Enums
 **No hay tipos enum de Postgres.** Los dominios cerrados se validan con `CHECK`:
 - `profiles.role`: `rector`, `admin`, `admin_di`, `lider`, `colaborador`.
 - `procesos.eje`: `Estratégico`, `Misional`, `Apoyo`.
-- `notificaciones.tipo`: texto libre; los valores usados son los cuatro de arriba.
+- `notificaciones.tipo`: texto libre; los valores usados son los cinco de arriba.
 
 ### Funciones
 | Función | Tipo | Uso |
@@ -369,6 +401,10 @@ Mis Tareas, Seguimiento ni en las alertas.
 | `puede_editar_tareas_operativas(plan)` | DEFINER | Quien gestiona el plan, si no está bloqueado. |
 | `puede_registrar_avance_operativo(tarea)` | DEFINER | Además, los responsables de la tarea; plan no bloqueado. |
 | `get_resumen_planes_operativos(p_año, p_mes=12)` | INVOKER | Por plan: total de tareas, cumplidas, atrasadas, % de ejecución y % esperado al corte (0 = el año no ha empezado). |
+| `es_gestor_desempeno()`, `gestiona_evaluacion_de(evaluado)` | DEFINER / INVOKER | (00014) Rector o Talento Humano; la segunda excluye la evaluación propia. |
+| `ve_evaluacion_de(…)` (INVOKER), `puede_ver_evaluacion(id)`, `participa_en_evaluacion(id)` | DEFINER | (00014) Base de las políticas de desempeño. |
+| `calcular_desempeno(id)` | INVOKER | (00014) Notas por componente, resultado y nivel. |
+| `accion_acta_desempeno(id, accion, comentario, etapa)` | DEFINER | (00014) Única vía para firmar y cambiar de etapa. |
 | `generar_alertas_vencimiento()` | DEFINER | Crea notificaciones de tareas que vencen en ≤ 7 días con < 100 % (desde 00013, solo de actividades sin plan operativo vinculado). Sin EXECUTE para clientes; la ejecuta pg_cron. |
 | `monitor_get_db_size/table_sizes/active_connections/auth_users_count/storage_stats/buckets()` | DEFINER | Métricas; **solo `service_role`** (Edge Function `supabase-monitor`). |
 | `keepalive()` | INVOKER | Devuelve `true`; ejecutable por `anon` (keepalive externo). |
@@ -380,7 +416,7 @@ Todas las RPC de cliente: `REVOKE … FROM PUBLIC, anon` + `GRANT … TO authent
 |---|---|---|---|
 | `on_auth_user_created` | `auth.users` (AFTER INSERT) | `handle_new_user()` | Rechaza correos fuera de `@cotecnova.edu.co`; crea el perfil `colaborador`, **inactivo**, con nombre y foto de Google. |
 | `profiles_updated_at` | `profiles` | `set_updated_at()` | `updated_at`. |
-| `profiles_proteger_campos` | `profiles` (BEFORE UPDATE) | `proteger_campos_perfil()` | Solo Rector/Admin General cambian `role`, `activo`, `proceso_id`, `email`; nadie se quita su propio rol de administración ni se desactiva. |
+| `profiles_proteger_campos` | `profiles` (BEFORE UPDATE) | `proteger_campos_perfil()` | Solo Rector/Admin General cambian `role`, `activo`, `proceso_id`, `email`; `gestiona_desempeno`, solo el Rector (00014); nadie se quita su propio rol de administración ni se desactiva. |
 | `profiles_notificar_activacion` | `profiles` | `notificar_cuenta_activada()` | Notificación de bienvenida al activar la cuenta. |
 | `periodos_set_proceso` | `periodos_planeacion` | `periodo_set_proceso()` | Copia el nombre del proceso. |
 | `procesos_propagar_nombre` | `procesos` | `procesos_propagar_nombre()` | Propaga un cambio de nombre a los periodos. |
@@ -396,6 +432,7 @@ Todas las RPC de cliente: `REVOKE … FROM PUBLIC, anon` + `GRANT … TO authent
 | `tareas_operativas_validar_responsables` | `tareas_operativas` | `validar_responsables()` | Igual que en planeación. |
 | `tareas_operativas_notificar` | `tareas_operativas` (AFTER) | `notificar_tarea_operativa()` | Notifica a los responsables nuevos con enlace a `/panel/planes-operativos/<id>`. |
 | `avances_operativos_validar` | `avances_operativos` | `avances_operativos_validar()` | No se cambia la tarea; `created_by` fijo; la suma de la tarea ≤ 100 %. |
+| `periodos_desempeno_proteger`, `evaluaciones_desempeno_proteger`, `desempeno_proteger_contenido`, `evidencias_desempeno_proteger` | tablas de desempeño | (funciones de 00014) | Qué se puede escribir según la persona, la etapa y el estado del acta. |
 | `tareas_notificar_asignacion` | `tareas_planeacion` | `notificar_tarea_asignada()` | Notifica a los responsables nuevos (no al que asigna). |
 | `seguimiento_updated_at` | `seguimiento_tareas` | `set_updated_at()` | `updated_at`. |
 | `seguimiento_derivar_periodo` | `seguimiento_tareas` | `seguimiento_derivar_periodo()` | `mes`/`año` = los de `fecha_avance` (corrige el desfase UTC-5 de Medo). |
@@ -431,8 +468,11 @@ Columna `profiles.role` (text con CHECK). Constantes en `src/types/types.ts`.
 | Líder de proceso | `lider` | Gestiona las **tareas** de los planes de su proceso (`profiles.proceso_id`) y registra avances en ellas. |
 | Colaborador | `colaborador` | Rol por defecto. Ve todo en lectura; registra avances en las tareas donde es responsable. |
 
-Menú por rol (UX, `AppLayout.tsx`): Inicio, Mapa de Procesos, Planes Operativos y
-Mis Tareas para todos; Planes de Acción y Reportes para `rector`, `admin`, `admin_di`, `lider`;
+Permiso adicional **Talento Humano** (`profiles.gestiona_desempeno`, compatible con cualquier rol): administra
+la Evaluación de Desempeño. Solo lo asigna el Rector, en *Configuración → Usuarios*.
+
+Menú por rol (UX, `AppLayout.tsx`): Inicio, Mapa de Procesos, Planes Operativos, Mis Tareas y
+Evaluación de Desempeño para todos; Planes de Acción y Reportes para `rector`, `admin`, `admin_di`, `lider`;
 Seguimiento y Configuración solo para `rector`, `admin`.
 
 Reglas de cuenta:
@@ -468,6 +508,12 @@ para `anon`: sin sesión no se lee nada (solo la RPC `keepalive()`).
 | `planes_operativos` | activo | `puede_crear_plan_operativo` (planeador o líder del proceso) | ídem o responsable del plan (bloqueado: el trigger solo deja al Rector desbloquearlo) | **solo Rector**, si no está bloqueado |
 | `tareas_operativas` | activo | `puede_editar_tareas_operativas` | ídem | ídem; con avances, **solo Rector** |
 | `avances_operativos` | activo | `puede_registrar_avance_operativo` (además, responsables de la tarea) | ídem | ídem |
+| `periodos_desempeno` | activo | Rector o Talento Humano | ídem | ídem |
+| `conceptos_desempeno` | activo | — | — | — |
+| `evaluaciones_desempeno` | `ve_evaluacion_de` (colaborador, jefe inmediato, líder del proceso, Talento Humano, Rector; **no** el Admin General) | `gestiona_evaluacion_de` (Rector o Talento Humano, nunca la propia) | jefe inmediato (conclusiones) o `gestiona_evaluacion_de` (jefe, KPI) | `gestiona_evaluacion_de`, solo en etapa 1 y borrador |
+| `compromisos_`, `kpi_`, `potencialidades_desempeno` | quien ve la evaluación | `participa_en_evaluacion` (colaborador o jefe), con el acta en borrador | ídem; cada uno califica solo lo suyo (trigger) | ídem INSERT |
+| `evidencias_desempeno` | quien ve la evaluación | `participa_en_evaluacion` | — | ídem INSERT (con las reglas del trigger) |
+| `eventos_desempeno` | quien ve la evaluación | — (solo `accion_acta_desempeno`) | — | — |
 
 Además de RLS, los triggers reservan campos: `role`/`activo`/`proceso_id`/`email`
 (perfil), `bloqueada` (planeación) y `revision_direccion`/`bloqueado`
