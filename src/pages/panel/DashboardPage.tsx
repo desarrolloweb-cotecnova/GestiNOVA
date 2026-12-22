@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
+import { StatTile } from '@/components/common/StatTile';
 
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto',
   'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
@@ -33,32 +34,6 @@ function sumarDias(fecha: string, dias: number): string {
   const [a, m, d] = fecha.split('-').map(Number);
   const f = new Date(a, m - 1, d + dias);
   return `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`;
-}
-
-function StatTile({ icon: Icon, label, value, hint, tone = 'default' }: {
-  icon: React.ElementType; label: string; value: string | number; hint?: string;
-  tone?: 'default' | 'warning' | 'critical' | 'good';
-}) {
-  const tones = {
-    default: 'bg-primary/10 text-primary',
-    good: 'bg-primary/10 text-primary',
-    warning: 'bg-secondary/15 text-secondary',
-    critical: 'bg-destructive/10 text-destructive',
-  };
-  return (
-    <Card>
-      <CardContent className="flex items-center gap-4 pt-6">
-        <div className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-lg', tones[tone])}>
-          <Icon className="h-5 w-5" />
-        </div>
-        <div className="min-w-0">
-          <p className="text-2xl font-bold tabular-nums leading-none">{value}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{label}</p>
-          {hint && <p className="text-xs text-muted-foreground/80">{hint}</p>}
-        </div>
-      </CardContent>
-    </Card>
-  );
 }
 
 /** Barra de ejecución con marca del proyectado (un solo eje 0–100 %). */
@@ -107,7 +82,7 @@ export default function DashboardPage() {
 
   const veEjecucion = isPlanner || profile?.role === 'lider';
   // Mes de corte: el mes actual si se mira el año en curso, si no diciembre.
-  const mesCorte = año === añoActual ? mesActual : año < añoActual ? 12 : 1;
+  const mesCorte = año === añoActual ? mesActual : año < añoActual ? 12 : 0; // 0: el año aún no empieza
 
   // Mis tareas + su ejecución (una sola consulta de avances)
   useEffect(() => {
@@ -253,7 +228,7 @@ export default function DashboardPage() {
               <div>
                 <CardTitle className="text-base">Ejecución por proceso</CardTitle>
                 <CardDescription>
-                  Corte a {MESES[mesCorte - 1].toLowerCase()} de {año}
+                  {mesCorte ? `Corte a ${MESES[mesCorte - 1].toLowerCase()} de ${año}` : `El plan ${año} aún no empieza`}
                   {promedioInstitucional !== null && ` · promedio institucional ${promedioInstitucional.toFixed(1)} %`}
                 </CardDescription>
               </div>

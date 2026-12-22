@@ -33,6 +33,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { ClipboardList, Calendar, FileText, Info, Plus, Eye, Download, TrendingUp, CheckCircle2, Clock, CalendarRange } from 'lucide-react';
 import { formatDate as formatDateUtil, toDateInputValue, getTodayInColombia } from '@/lib/dateUtils';
+import { textoMeses } from '@/lib/meses';
 import { supabase } from '@/db/supabase';
 import { useToast } from '@/hooks/use-toast';
 import jsPDF from 'jspdf';
@@ -48,6 +49,7 @@ interface TareaAsignada {
   recursos: string;
   fecha_inicio: string;
   fecha_final: string;
+  meses: number[];
   actividad_nombre: string;
   estrategia_nombre: string;
   proyecto_nombre: string;
@@ -104,6 +106,7 @@ export default function TareasPage() {
           recursos,
           fecha_inicio,
           fecha_fin,
+          meses,
           responsables_ids,
           actividad:actividades_planeacion!inner(
             descripcion,
@@ -118,6 +121,8 @@ export default function TareasPage() {
             )
           )
         `)
+        // Las de actividades medidas con un plan operativo no cuentan: se reportan allá.
+        .is('actividad.plan_operativo_id', null)
         .contains('responsables_ids', [profile?.id]);
 
       if (error) throw error;
@@ -185,6 +190,7 @@ export default function TareasPage() {
           recursos: tarea.recursos || 'Sin recursos',
           fecha_inicio: tarea.fecha_inicio,
           fecha_final: tarea.fecha_fin,
+          meses: tarea.meses,
           actividad_nombre: tarea.actividad?.descripcion || 'Sin actividad',
           estrategia_nombre: tarea.actividad?.estrategia?.nombre || 'Sin estrategia',
           proyecto_nombre: tarea.actividad?.estrategia?.proyecto?.nombre || 'Sin proyecto',
@@ -211,15 +217,6 @@ export default function TareasPage() {
       });
     } finally {
       setLoading(false);
-    }
-  };
-
-  const formatDate = (dateString: string) => {
-    if (!dateString) return 'Sin fecha';
-    try {
-      return formatDateUtil(dateString);
-    } catch {
-      return 'Fecha inválida';
     }
   };
 
@@ -784,7 +781,7 @@ export default function TareasPage() {
                 id: tarea.id,
                 descripcion: tarea.descripcion,
                 fecha_inicio: tarea.fecha_inicio,
-                fecha_fin: tarea.fecha_final,
+                meses: tarea.meses,
                 ejecucion: tarea.porcentaje_acumulado,
                 proyecto_nombre: tarea.proyecto_nombre,
                 proceso_nombre: tarea.proceso_nombre,
@@ -817,8 +814,7 @@ export default function TareasPage() {
                 <TableHeader>
                   <TableRow>
                     <TableHead className="min-w-[300px]">Descripción</TableHead>
-                    <TableHead className="min-w-[120px]">Fecha Inicio</TableHead>
-                    <TableHead className="min-w-[120px]">Fecha Final</TableHead>
+                    <TableHead className="min-w-[160px]">Meses programados</TableHead>
                     <TableHead className="min-w-[120px]">% Ejecución</TableHead>
                     <TableHead className="min-w-[200px]">Acciones</TableHead>
                   </TableRow>
@@ -843,13 +839,7 @@ export default function TareasPage() {
                       <TableCell>
                         <div className="flex items-center gap-1 text-sm">
                           <Calendar className="h-3 w-3 text-muted-foreground" />
-                          {formatDate(tarea.fecha_inicio)}
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-1 text-sm">
-                          <Calendar className="h-3 w-3 text-muted-foreground" />
-                          {formatDate(tarea.fecha_final)}
+                          {textoMeses(tarea.meses)}
                         </div>
                       </TableCell>
                       <TableCell>
@@ -955,22 +945,12 @@ export default function TareasPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label className="text-sm font-semibold">Fecha Inicio</Label>
-                    <p className="text-sm bg-muted p-2 rounded flex items-center gap-2">
-                      <Calendar className="h-4 w-4" />
-                      {formatDate(selectedTarea.fecha_inicio)}
-                    </p>
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label className="text-sm font-semibold">Fecha Final</Label>
-                    <p className="text-sm bg-muted p-2 rounded flex items-center gap-2">
-                      <Calendar className="h-4 w-4" />
-                      {formatDate(selectedTarea.fecha_final)}
-                    </p>
-                  </div>
+                <div className="space-y-2">
+                  <Label className="text-sm font-semibold">Meses programados</Label>
+                  <p className="text-sm bg-muted p-2 rounded flex items-center gap-2">
+                    <Calendar className="h-4 w-4" />
+                    {textoMeses(selectedTarea.meses)}
+                  </p>
                 </div>
 
                 <div className="space-y-2">

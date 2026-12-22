@@ -22,6 +22,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Plus, Edit, Trash2, ExternalLink, AlertCircle } from 'lucide-react';
+import { textoMeses } from '@/lib/meses';
 import { formatDate, toDateInputValue } from '@/lib/dateUtils';
 import { useToast } from '@/hooks/use-toast';
 import * as api from '@/db/api';
@@ -53,8 +54,7 @@ interface TareaInfo {
   objetivo: string;
   meta: string;
   recursos: string;
-  fecha_inicio: string;
-  fecha_fin: string;
+  meses: number[];
   responsables?: any[];
   bloqueada?: boolean;
 }
@@ -289,15 +289,8 @@ export default function RegistroAvanceDialog({
                       <span className="font-semibold">Recursos:</span> {tareaInfo.recursos}
                     </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <span className="font-semibold">Fecha Inicio:</span>{' '}
-                      {formatDate(tareaInfo.fecha_inicio)}
-                    </div>
-                    <div>
-                      <span className="font-semibold">Fecha Fin:</span>{' '}
-                      {formatDate(tareaInfo.fecha_fin)}
-                    </div>
+                  <div>
+                    <span className="font-semibold">Meses programados:</span> {textoMeses(tareaInfo.meses)}
                   </div>
                   {tareaInfo.responsables && tareaInfo.responsables.length > 0 && (
                     <div>

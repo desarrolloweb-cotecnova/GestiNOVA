@@ -2,8 +2,12 @@
 // Todas las consultas pasan por RLS en Supabase: lo que el usuario no tiene
 // permitido simplemente no se devuelve o se rechaza en el servidor.
 import { FunctionsHttpError } from '@supabase/supabase-js';
+import { textoMeses } from '@/lib/meses';
 import { supabase } from './supabase';
-import type { Notificacion, Profile, Proceso, UserRole } from '@/types/types';
+import type {
+  AvanceOperativo, Notificacion, PlanOperativo, Profile, Proceso, ResumenPlanOperativo,
+  TareaOperativa, TipoPlanOperativo, UserRole,
+} from '@/types/types';
 
 // ============================================
 // UTILIDADES
@@ -216,13 +220,16 @@ export const eliminarNotificacion = async (id: string) => {
 // MIS TAREAS
 // ============================================
 
-/** Tareas en las que el usuario es responsable, con su ruta en el plan. */
+/**
+ * Tareas en las que el usuario es responsable, con su ruta en el plan. Sin las de
+ * actividades medidas con un plan operativo: no cuentan, así que no están pendientes.
+ */
 export const getMisTareas = async (userId: string) => {
   const { data, error } = await supabase
     .from('tareas_planeacion')
     .select(`
       *,
-      actividad:actividades_planeacion (
+      actividad:actividades_planeacion!inner (
         id, descripcion, meta,
         estrategia:estrategias_planeacion (
           id, nombre,
@@ -233,6 +240,7 @@ export const getMisTareas = async (userId: string) => {
         )
       )
     `)
+    .is('actividad.plan_operativo_id', null)
     .contains('responsables_ids', [userId])
     .order('fecha_fin', { ascending: true });
   if (error) throw error;
@@ -396,7 +404,7 @@ export const deleteEstrategia = async (id: string) => {
 export const getActividadesByEstrategia = async (estrategiaId: string) => {
   const { data, error } = await supabase
     .from('actividades_planeacion')
-    .select('*')
+    .select('*, plan_operativo:planes_operativos(id, nombre)')
     .eq('estrategia_id', estrategiaId)
     .order('created_at', { ascending: true });
 
@@ -462,27 +470,13 @@ export const updateActividad = async (
   return data;
 };
 
-// Helper para parsear fecha en formato YYYY-MM-DD a Date en zona horaria local
-// Evita el problema de que new Date("2026-02-01") se interprete como UTC
-const parseDateLocal = (dateString: string): Date => {
-  const [year, month, day] = dateString.split('-').map(Number);
-  return new Date(year, month - 1, day);
-};
-
-// Helper para calcular el periodo de cumplimiento de una actividad
-// basado en las fechas de inicio y fin de sus tareas
-export const getPeriodoCumplimientoActividad = (
-  tareas: { fecha_inicio: string; fecha_fin: string }[]
-): { inicio: Date; fin: Date } | null => {
-  if (!tareas || tareas.length === 0) return null;
-  
-  const inicios = tareas.map(t => parseDateLocal(t.fecha_inicio).getTime());
-  const fines = tareas.map(t => parseDateLocal(t.fecha_fin).getTime());
-  
-  return {
-    inicio: new Date(Math.min(...inicios)),
-    fin: new Date(Math.max(...fines)),
-  };
+/**
+ * Elige cómo se mide la actividad: con un plan operativo (del mismo proceso y año)
+ * o, con null, con sus propias tareas.
+ */
+export const vincularPlanOperativo = async (actividadId: string, planId: string | null) => {
+  const { error } = await supabase.rpc('vincular_plan_operativo', { p_actividad_id: actividadId, p_plan_id: planId });
+  if (error) throw error;
 };
 
 export const deleteActividad = async (id: string) => {
@@ -816,8 +810,7 @@ export const createTarea = async (
   meta: string,
   responsablesIds: string[],
   recursos: string,
-  fechaInicio: string,
-  fechaFin: string
+  meses: number[]
 ) => {
   const { data, error } = await supabase
     .from('tareas_planeacion')
@@ -828,8 +821,7 @@ export const createTarea = async (
       meta,
       responsables_ids: responsablesIds,
       recursos,
-      fecha_inicio: fechaInicio,
-      fecha_fin: fechaFin,
+      meses,
     })
     .select()
     .single();
@@ -847,8 +839,7 @@ export const updateTarea = async (
   meta: string,
   responsablesIds: string[],
   recursos: string,
-  fechaInicio: string,
-  fechaFin: string
+  meses: number[]
 ) => {
   const { data, error } = await supabase
     .from('tareas_planeacion')
@@ -858,8 +849,7 @@ export const updateTarea = async (
       meta,
       responsables_ids: responsablesIds,
       recursos,
-      fecha_inicio: fechaInicio,
-      fecha_fin: fechaFin,
+      meses,
     })
     .eq('id', id)
     .select()
@@ -1010,13 +1000,14 @@ export interface FilaReporteExcel {
   actividad: string;
   meta_actividad: string;
   ponderacion_actividad: number;
+  /** «Tareas» o «Plan operativo: …». */
+  fuente_actividad: string;
   tarea: string;
   objetivo_tarea: string;
   meta_tarea: string;
   responsables: string;
   recursos: string;
-  fecha_inicio_tarea: string;
-  fecha_fin_tarea: string;
+  meses_tarea: string;
   porcentaje_ejecucion_tarea: number;
   mes_seguimiento: string;
   fecha_avance: string;
@@ -1092,7 +1083,7 @@ export const getReporteCompletoParaExcel = async (
   // 5. Cargar actividades
   const { data: actividades, error: actErr } = await supabase
     .from('actividades_planeacion')
-    .select('id, estrategia_id, descripcion, meta, ponderacion')
+    .select('id, estrategia_id, descripcion, meta, ponderacion, plan_operativo_id, plan_operativo:planes_operativos(nombre)')
     .in('estrategia_id', estrategiaIds)
     .order('created_at', { ascending: true });
   if (actErr) throw actErr;
@@ -1100,11 +1091,12 @@ export const getReporteCompletoParaExcel = async (
   const actividadIds = (actividades || []).map((a: any) => a.id);
   if (actividadIds.length === 0) return filas;
 
-  // 6. Cargar tareas
+  // 6. Cargar tareas (solo de las actividades que se miden con ellas)
+  const conPlanOperativo = (actividades || []).filter((a: any) => a.plan_operativo_id);
   const { data: tareas, error: tarErr } = await supabase
     .from('tareas_planeacion')
-    .select('id, actividad_id, descripcion, objetivo, meta, responsables_ids, recursos, fecha_inicio, fecha_fin')
-    .in('actividad_id', actividadIds)
+    .select('id, actividad_id, descripcion, objetivo, meta, responsables_ids, recursos, meses')
+    .in('actividad_id', (actividades || []).filter((a: any) => !a.plan_operativo_id).map((a: any) => a.id))
     .order('fecha_inicio', { ascending: true });
   if (tarErr) throw tarErr;
 
@@ -1137,6 +1129,32 @@ export const getReporteCompletoParaExcel = async (
       .order('fecha_avance', { ascending: true });
     if (segErr) throw segErr;
     seguimientos = segData || [];
+  }
+
+  // 8b. Las demás se miden con un plan operativo: sus tareas y avances ocupan las
+  // mismas columnas, para que el Excel explique el % de la actividad.
+  if (conPlanOperativo.length > 0) {
+    const { data: operativas, error: opErr } = await supabase
+      .from('tareas_operativas')
+      .select('*, avances:avances_operativos(*)')
+      .in('plan_id', Array.from(new Set(conPlanOperativo.map((a: any) => a.plan_operativo_id))))
+      .order('created_at');
+    if (opErr) throw opErr;
+    for (const t of (operativas || []) as TareaOperativa[]) {
+      const avances = t.avances.filter(a => a.mes <= mes).sort((a, b) => a.mes - b.mes);
+      ejecucionPorTarea[t.id] = avances.reduce((s, a) => s + Number(a.porcentaje), 0);
+      seguimientos.push(...avances.map(a => ({
+        tarea_id: t.id, mes: a.mes, descripcion_avance: a.descripcion,
+        medicion_avance: Number(a.porcentaje), alertas: a.observaciones,
+      })));
+      for (const a of conPlanOperativo.filter((x: any) => x.plan_operativo_id === t.plan_id)) {
+        tareas.push({
+          id: t.id, actividad_id: a.id, descripcion: t.descripcion, meta: t.meta, recursos: t.recursos,
+          objetivo: [t.origen, t.detalle].filter(Boolean).join(' — '),
+          responsables_ids: t.responsables_ids, meses: t.meses,
+        });
+      }
+    }
   }
 
   // 9. Cargar perfiles de responsables
@@ -1201,9 +1219,9 @@ export const getReporteCompletoParaExcel = async (
         porcentaje_ejecucion_proyecto: procesoReporte.porcentaje_ejecucion,
         porcentaje_proyectado_proyecto: procesoReporte.porcentaje_proyectado,
         estrategia: '', ponderacion_estrategia: 0, resultado_esperado_estrategia: '',
-        actividad: '', meta_actividad: '', ponderacion_actividad: 0,
+        actividad: '', meta_actividad: '', ponderacion_actividad: 0, fuente_actividad: '',
         tarea: '', objetivo_tarea: '', meta_tarea: '',
-        responsables: '', recursos: '', fecha_inicio_tarea: '', fecha_fin_tarea: '',
+        responsables: '', recursos: '', meses_tarea: '',
         porcentaje_ejecucion_tarea: 0,
         mes_seguimiento: '', fecha_avance: '', descripcion_avance: '',
         medicion_avance: 0, alertas: '', revision_direccion: '',
@@ -1223,9 +1241,9 @@ export const getReporteCompletoParaExcel = async (
           porcentaje_ejecucion_proyecto: ejProyecto.ejecucion,
           porcentaje_proyectado_proyecto: ejProyecto.proyectado,
           estrategia: '', ponderacion_estrategia: 0, resultado_esperado_estrategia: '',
-          actividad: '', meta_actividad: '', ponderacion_actividad: 0,
+          actividad: '', meta_actividad: '', ponderacion_actividad: 0, fuente_actividad: '',
           tarea: '', objetivo_tarea: '', meta_tarea: '',
-          responsables: '', recursos: '', fecha_inicio_tarea: '', fecha_fin_tarea: '',
+          responsables: '', recursos: '', meses_tarea: '',
           porcentaje_ejecucion_tarea: 0,
           mes_seguimiento: '', fecha_avance: '', descripcion_avance: '',
           medicion_avance: 0, alertas: '', revision_direccion: '',
@@ -1245,9 +1263,9 @@ export const getReporteCompletoParaExcel = async (
             porcentaje_proyectado_proyecto: ejProyecto.proyectado,
             estrategia: estrategia.nombre, ponderacion_estrategia: estrategia.ponderacion,
             resultado_esperado_estrategia: estrategia.resultado_esperado || '',
-            actividad: '', meta_actividad: '', ponderacion_actividad: 0,
+            actividad: '', meta_actividad: '', ponderacion_actividad: 0, fuente_actividad: '',
             tarea: '', objetivo_tarea: '', meta_tarea: '',
-            responsables: '', recursos: '', fecha_inicio_tarea: '', fecha_fin_tarea: '',
+            responsables: '', recursos: '', meses_tarea: '',
             porcentaje_ejecucion_tarea: 0,
             mes_seguimiento: '', fecha_avance: '', descripcion_avance: '',
             medicion_avance: 0, alertas: '', revision_direccion: '',
@@ -1257,6 +1275,7 @@ export const getReporteCompletoParaExcel = async (
 
         actividadesDeEstrategia.forEach((actividad: any) => {
           const tareasDeActividad = tareasPorActividad[actividad.id] || [];
+          const fuente = actividad.plan_operativo ? `Plan operativo: ${actividad.plan_operativo.nombre}` : 'Tareas';
 
           if (tareasDeActividad.length === 0) {
             filas.push({
@@ -1269,8 +1288,9 @@ export const getReporteCompletoParaExcel = async (
               resultado_esperado_estrategia: estrategia.resultado_esperado || '',
               actividad: actividad.descripcion, meta_actividad: actividad.meta || '',
               ponderacion_actividad: actividad.ponderacion,
+              fuente_actividad: fuente,
               tarea: '', objetivo_tarea: '', meta_tarea: '',
-              responsables: '', recursos: '', fecha_inicio_tarea: '', fecha_fin_tarea: '',
+              responsables: '', recursos: '', meses_tarea: '',
               porcentaje_ejecucion_tarea: 0,
               mes_seguimiento: '', fecha_avance: '', descripcion_avance: '',
               medicion_avance: 0, alertas: '', revision_direccion: '',
@@ -1296,10 +1316,11 @@ export const getReporteCompletoParaExcel = async (
                 resultado_esperado_estrategia: estrategia.resultado_esperado || '',
                 actividad: actividad.descripcion, meta_actividad: actividad.meta || '',
                 ponderacion_actividad: actividad.ponderacion,
+                fuente_actividad: fuente,
                 tarea: tarea.descripcion, objetivo_tarea: tarea.objetivo || '',
                 meta_tarea: tarea.meta || '',
                 responsables: nombresResponsables, recursos: tarea.recursos || '',
-                fecha_inicio_tarea: tarea.fecha_inicio || '', fecha_fin_tarea: tarea.fecha_fin || '',
+                meses_tarea: textoMeses(tarea.meses),
                 porcentaje_ejecucion_tarea: ejecucionTarea,
                 mes_seguimiento: '', fecha_avance: '', descripcion_avance: '',
                 medicion_avance: 0, alertas: '', revision_direccion: '',
@@ -1318,10 +1339,11 @@ export const getReporteCompletoParaExcel = async (
                 resultado_esperado_estrategia: estrategia.resultado_esperado || '',
                 actividad: actividad.descripcion, meta_actividad: actividad.meta || '',
                 ponderacion_actividad: actividad.ponderacion,
+                fuente_actividad: fuente,
                 tarea: tarea.descripcion, objetivo_tarea: tarea.objetivo || '',
                 meta_tarea: tarea.meta || '',
                 responsables: nombresResponsables, recursos: tarea.recursos || '',
-                fecha_inicio_tarea: tarea.fecha_inicio || '', fecha_fin_tarea: tarea.fecha_fin || '',
+                meses_tarea: textoMeses(tarea.meses),
                 porcentaje_ejecucion_tarea: ejecucionTarea,
                 mes_seguimiento: MESES[(seg.mes || 1) - 1] || String(seg.mes),
                 fecha_avance: seg.fecha_avance || '',
@@ -1360,8 +1382,7 @@ export interface FilaSeguimientoExcel {
   meta_tarea: string;
   responsables: string;
   recursos: string;
-  fecha_inicio: string;
-  fecha_fin: string;
+  meses_tarea: string;
   mes_numero: number;
   mes_nombre: string;
   fecha_avance: string;
@@ -1414,8 +1435,7 @@ export const getSeguimientosCompletoExcel = async (año: number): Promise<FilaSe
       .map((id: string) => responsablesMap[id] || id)
       .join('; '),
     recursos: f.recursos || '',
-    fecha_inicio: f.fecha_inicio || '',
-    fecha_fin: f.fecha_fin || '',
+    meses_tarea: textoMeses(f.meses),
     mes_numero: f.mes || 0,
     mes_nombre: MESES_NOMBRES[(f.mes || 1) - 1] || String(f.mes),
     fecha_avance: f.fecha_avance || '',
@@ -1426,3 +1446,163 @@ export const getSeguimientosCompletoExcel = async (año: number): Promise<FilaSe
   }));
 };
 
+
+// ============================================
+// PLANES OPERATIVOS (formato único)
+// ============================================
+
+// planes_operativos apunta dos veces a profiles (responsable y autor): hay que
+// indicar la llave foránea o PostgREST no sabe cuál usar.
+const PLAN_OPERATIVO_SELECT =
+  '*, tipo:tipos_plan_operativo(*), proceso:procesos(nombre), responsable:profiles!planes_operativos_responsable_id_fkey(nombre_completo)';
+
+/** RLS no da error al negar un UPDATE/DELETE: devuelve cero filas. */
+const exigirCambio = (filas: unknown[] | null, mensaje: string) => {
+  if (!filas?.length) throw new Error(mensaje);
+};
+const SIN_PERMISO_PLAN = 'No tienes permiso o el plan está bloqueado.';
+
+export interface PlanParaMedir {
+  id: string;
+  nombre: string;
+  tareas: { meses: number[] }[];
+}
+export type TipoPlanOperativoInput = Omit<TipoPlanOperativo, 'id'>;
+export type PlanOperativoInput = Pick<PlanOperativo,
+  'tipo_id' | 'proceso_id' | 'nombre' | 'objetivo' | 'año' | 'responsable_id'>;
+export type TareaOperativaInput = Omit<TareaOperativa, 'id' | 'avances'>;
+export type AvanceOperativoInput = Omit<AvanceOperativo, 'id'>;
+
+export const getTiposPlanOperativo = async (): Promise<TipoPlanOperativo[]> => {
+  const { data, error } = await supabase.from('tipos_plan_operativo').select('*').order('nombre');
+  if (error) throw error;
+  return (data || []) as TipoPlanOperativo[];
+};
+
+export const saveTipoPlanOperativo = async (id: string | null, tipo: TipoPlanOperativoInput) => {
+  const tabla = supabase.from('tipos_plan_operativo');
+  const { data, error } = await (id ? tabla.update(tipo).eq('id', id) : tabla.insert(tipo)).select('id');
+  if (error) throw error;
+  exigirCambio(data, 'No tienes permiso para modificar los tipos de plan.');
+};
+
+export const deleteTipoPlanOperativo = async (id: string) => {
+  const { data, error } = await supabase.from('tipos_plan_operativo').delete().eq('id', id).select('id');
+  if (error) throw error;
+  exigirCambio(data, 'No tienes permiso para eliminar tipos de plan.');
+};
+
+/** Años que ya tienen planes operativos. */
+export const getAñosPlanesOperativos = async (): Promise<number[]> => {
+  const { data, error } = await supabase.from('planes_operativos').select('año');
+  if (error) throw error;
+  return Array.from(new Set(((data || []) as unknown as { año: number }[]).map(p => p.año)));
+};
+
+export const getPlanesOperativos = async (año: number): Promise<PlanOperativo[]> => {
+  const { data, error } = await supabase
+    .from('planes_operativos').select(PLAN_OPERATIVO_SELECT).eq('año', año).order('nombre');
+  if (error) throw error;
+  return (data || []) as unknown as PlanOperativo[];
+};
+
+export const getResumenPlanesOperativos = async (año: number, mes: number): Promise<ResumenPlanOperativo[]> => {
+  const { data, error } = await supabase.rpc('get_resumen_planes_operativos', { p_año: año, p_mes: mes });
+  if (error) throw error;
+  return (data || []) as ResumenPlanOperativo[];
+};
+
+/** null si el plan no existe (p. ej. enlace de una notificación antigua). */
+export const getPlanOperativo = async (id: string): Promise<PlanOperativo | null> => {
+  const { data, error } = await supabase
+    .from('planes_operativos').select(PLAN_OPERATIVO_SELECT).eq('id', id).maybeSingle();
+  if (error) throw error;
+  return data as unknown as PlanOperativo | null;
+};
+
+/** Planes con los que se puede medir una actividad: los del proceso en ese año. */
+export const getPlanesParaMedir = async (procesoId: string, año: number): Promise<PlanParaMedir[]> => {
+  const { data, error } = await supabase
+    .from('planes_operativos')
+    .select('id, nombre, tareas:tareas_operativas(meses)')
+    .eq('proceso_id', procesoId).eq('año', año).order('nombre');
+  if (error) throw error;
+  return (data || []) as unknown as PlanParaMedir[];
+};
+
+/** Actividades de planes de acción cuya ejecución sale de este plan operativo. */
+export const getActividadesDePlanOperativo = async (planId: string): Promise<{ id: string; descripcion: string }[]> => {
+  const { data, error } = await supabase
+    .from('actividades_planeacion').select('id, descripcion').eq('plan_operativo_id', planId).order('created_at');
+  if (error) throw error;
+  return data || [];
+};
+
+export const savePlanOperativo = async (id: string | null, plan: PlanOperativoInput): Promise<string> => {
+  const tabla = supabase.from('planes_operativos');
+  const { data, error } = await (id ? tabla.update(plan).eq('id', id) : tabla.insert(plan)).select('id');
+  if (error) throw error;
+  exigirCambio(data, SIN_PERMISO_PLAN);
+  return (data as { id: string }[])[0].id;
+};
+
+/** Solo el Rector. */
+export const setBloqueoPlanOperativo = async (id: string, bloqueado: boolean) => {
+  const { data, error } = await supabase
+    .from('planes_operativos').update({ bloqueado }).eq('id', id).select('id');
+  if (error) throw error;
+  exigirCambio(data, 'Solo el Rector puede bloquear o desbloquear planes operativos.');
+};
+
+/** Solo el Rector; borra también sus tareas y avances. */
+export const deletePlanOperativo = async (id: string) => {
+  const { data, error } = await supabase.from('planes_operativos').delete().eq('id', id).select('id');
+  if (error) {
+    throw error.code === '23503'
+      ? new Error('Este plan mide actividades de un plan de acción. Cámbialas primero a «Sus tareas» en Planes de Acción.')
+      : error;
+  }
+  exigirCambio(data, 'Solo el Rector puede eliminar planes operativos, y deben estar desbloqueados.');
+};
+
+export const getTareasOperativas = async (planId: string): Promise<TareaOperativa[]> => {
+  const { data, error } = await supabase
+    .from('tareas_operativas')
+    .select('*, avances:avances_operativos(*)')
+    .eq('plan_id', planId)
+    .order('created_at');
+  if (error) throw error;
+  return ((data || []) as TareaOperativa[]).map(t => ({
+    ...t, avances: [...t.avances].sort((a, b) => a.mes - b.mes),
+  }));
+};
+
+export const saveTareaOperativa = async (id: string | null, tarea: TareaOperativaInput) => {
+  const tabla = supabase.from('tareas_operativas');
+  const { data, error } = await (id ? tabla.update(tarea).eq('id', id) : tabla.insert(tarea)).select('id');
+  if (error) throw error;
+  exigirCambio(data, SIN_PERMISO_PLAN);
+};
+
+export const deleteTareaOperativa = async (id: string) => {
+  const { data, error } = await supabase.from('tareas_operativas').delete().eq('id', id).select('id');
+  if (error) throw error;
+  exigirCambio(data, 'No se eliminó: si la tarea ya tiene avances, solo puede hacerlo el Rector.');
+};
+
+export const saveAvanceOperativo = async (id: string | null, avance: AvanceOperativoInput) => {
+  const tabla = supabase.from('avances_operativos');
+  const { data, error } = await (id ? tabla.update(avance).eq('id', id) : tabla.insert(avance)).select('id');
+  if (error) {
+    throw error.code === '23505'
+      ? new Error('Otra persona ya registró el avance de este mes. Recarga la página para verlo.')
+      : error;
+  }
+  exigirCambio(data, SIN_PERMISO_PLAN);
+};
+
+export const deleteAvanceOperativo = async (id: string) => {
+  const { data, error } = await supabase.from('avances_operativos').delete().eq('id', id).select('id');
+  if (error) throw error;
+  exigirCambio(data, SIN_PERMISO_PLAN);
+};

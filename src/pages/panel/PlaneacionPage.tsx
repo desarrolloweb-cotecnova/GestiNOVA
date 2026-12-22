@@ -46,9 +46,10 @@ import {
 } from 'lucide-react';
 import MultiSelect from '@/components/ui/multi-select';
 import TareasTable from '@/components/di/TareasTable';
+import { FuenteEjecucion } from '@/components/di/FuenteEjecucion';
 import * as api from '@/db/api';
 import type { Profile, Proceso } from '@/types/types';
-import { formatDate } from '@/lib/dateUtils';
+import { esperado, mesDelPlan, textoMeses } from '@/lib/meses';
 import jsPDF from 'jspdf';
 
 // Tipos locales para Planeación
@@ -89,6 +90,8 @@ interface ActividadPlaneacion {
   bloqueada?: boolean;
   created_at: string;
   tareas?: TareaPlaneacion[];
+  /** null: se mide con sus tareas; si no, con ese plan operativo. */
+  plan_operativo: { id: string; nombre: string } | null;
 }
 
 interface TareaPlaneacion {
@@ -100,38 +103,17 @@ interface TareaPlaneacion {
   meta: string;
   responsables_ids: string[];
   recursos: string;
-  fecha_inicio: string;
-  fecha_fin: string;
+  meses: number[];
   created_at: string;
   responsables?: Profile[];
   ejecucion?: number;
 }
 
-// Helper para calcular el porcentaje proyectado de una actividad
-// basado en el periodo de cumplimiento de sus tareas y una fecha de referencia
-function calcularProyectado(actividad: ActividadPlaneacion, fechaRef: Date): number | null {
-  const periodo = api.getPeriodoCumplimientoActividad(actividad.tareas ?? []);
-  if (!periodo) return null;
-  
-  // Trabajar a nivel de día para evitar saltos por zona horaria/horas
-  const msDia = 1000 * 60 * 60 * 24;
-  const truncar = (d: Date) => Math.floor(d.getTime() / msDia);
-  
-  const inicio = truncar(periodo.inicio);
-  const fin = truncar(periodo.fin);
-  const ref = truncar(fechaRef);
-  
-  // Si aún no ha iniciado, proyectado es 0%
-  if (ref <= inicio) return 0;
-  
-  // Si ya finalizó, proyectado es 100%
-  if (ref >= fin) return 100;
-  
-  // Calcular porcentaje basado en el tiempo transcurrido
-  const total = fin - inicio;
-  if (total <= 0) return 100;
-  
-  return ((ref - inicio) / total) * 100;
+// % proyectado de una actividad al mes de corte: promedio simple de lo esperado en
+// las tareas que la miden. Misma regla que `calcular_proyectado_actividad` (00013).
+function calcularProyectado(tareas: { meses: number[] }[], mes: number): number | null {
+  if (tareas.length === 0) return null;
+  return tareas.reduce((suma, t) => suma + esperado(t.meses, mes), 0) / tareas.length;
 }
 
 // Obtiene el último día del mes/año dado como objeto Date (fin del día)
@@ -188,6 +170,7 @@ export default function PlaneacionPage() {
   const [actividadesByEstrategia, setActividadesByEstrategia] = useState<Record<string, ActividadPlaneacion[]>>({});
   const [tareasByActividad, setTareasByActividad] = useState<Record<string, TareaPlaneacion[]>>({});
   const [usuarios, setUsuarios] = useState<Profile[]>([]);
+  const [planesOperativos, setPlanesOperativos] = useState<api.PlanParaMedir[]>([]);
   
   // Estado selector de mes/año para % proyectado (persiste en localStorage)
   const [mesProyectado, setMesProyectado] = useState<number>(() => {
@@ -213,7 +196,6 @@ export default function PlaneacionPage() {
   const [dialogProyecto, setDialogProyecto] = useState(false);
   const [dialogEstrategia, setDialogEstrategia] = useState(false);
   const [dialogActividad, setDialogActividad] = useState(false);
-  const [dialogTarea, setDialogTarea] = useState(false);
   const [dialogSeguimiento, setDialogSeguimiento] = useState(false);
   
   // Estados para ejecución en todos los niveles
@@ -241,18 +223,6 @@ export default function PlaneacionPage() {
     meta: '',
     ponderacion: 0,
   });
-  const [tareaForm, setTareaForm] = useState({
-    id: '',
-    actividadId: '',
-    descripcion: '',
-    objetivo: '',
-    meta: '',
-    responsablesIds: [] as string[],
-    recursos: '',
-    fechaInicio: '',
-    fechaFin: '',
-  });
-
   // Cargar datos iniciales
   useEffect(() => {
     if (profile && hasAccess) loadInitialData();
@@ -263,6 +233,25 @@ export default function PlaneacionPage() {
       loadProyectos(selectedPeriodo.id);
     }
   }, [selectedPeriodo]);
+
+  // Planes operativos con los que se puede medir una actividad de este plan de acción
+  useEffect(() => {
+    setPlanesOperativos([]);
+    if (!selectedPeriodo) return;
+    let vigente = true;
+    api.getPlanesParaMedir(selectedPeriodo.proceso_id, selectedPeriodo.año)
+      .then((planes) => { if (vigente) setPlanesOperativos(planes); })
+      .catch((error) => toast({
+        title: 'No se pudieron cargar los planes operativos', description: error.message, variant: 'destructive',
+      }));
+    return () => { vigente = false; };
+  }, [selectedPeriodo]);
+
+  /** Tareas que miden la actividad: las propias o las del plan operativo vinculado. */
+  const tareasQueMiden = (actividad: ActividadPlaneacion): { meses: number[] }[] =>
+    actividad.plan_operativo
+      ? planesOperativos.find((p) => p.id === actividad.plan_operativo?.id)?.tareas ?? []
+      : tareasByActividad[actividad.id] ?? [];
 
   const loadInitialData = async () => {
     try {
@@ -386,6 +375,19 @@ export default function PlaneacionPage() {
     } catch (error) {
       console.error('Error loading ejecución proyecto:', error);
     }
+  };
+
+  // Un cambio en las tareas altera la ejecución (y el pendiente) de todos los niveles.
+  const recargarActividad = async (actividadId: string, estrategiaId: string, proyectoId: string) => {
+    await loadTareas(actividadId);
+    if (!selectedPeriodo) return;
+    const { id, año } = selectedPeriodo;
+    await Promise.all([
+      loadEjecucionActividad(actividadId, año),
+      loadEjecucionEstrategia(estrategiaId, año),
+      loadEjecucionProyecto(proyectoId, año),
+      loadEjecucionProceso(id, año),
+    ]);
   };
 
   const loadEjecucionProceso = async (periodoId: string, año: number) => {
@@ -671,67 +673,6 @@ export default function PlaneacionPage() {
   };
 
   // Handlers de Tarea
-  const handleCrearTarea = async () => {
-    if (!tareaForm.responsablesIds || tareaForm.responsablesIds.length === 0) {
-      toast({
-        title: 'Error',
-        description: 'Debe seleccionar al menos un responsable',
-        variant: 'destructive',
-      });
-      return;
-    }
-
-    try {
-      if (tareaForm.id) {
-        await api.updateTarea(
-          tareaForm.id,
-          tareaForm.descripcion,
-          tareaForm.objetivo,
-          tareaForm.meta,
-          tareaForm.responsablesIds,
-          tareaForm.recursos,
-          tareaForm.fechaInicio,
-          tareaForm.fechaFin
-        );
-      } else {
-        await api.createTarea(
-          tareaForm.actividadId,
-          tareaForm.descripcion,
-          tareaForm.objetivo,
-          tareaForm.meta,
-          tareaForm.responsablesIds,
-          tareaForm.recursos,
-          tareaForm.fechaInicio,
-          tareaForm.fechaFin
-        );
-      }
-      
-      await loadTareas(tareaForm.actividadId);
-      setDialogTarea(false);
-      setTareaForm({
-        id: '',
-        actividadId: '',
-        descripcion: '',
-        objetivo: '',
-        meta: '',
-        responsablesIds: [],
-        recursos: '',
-        fechaInicio: '',
-        fechaFin: '',
-      });
-      toast({
-        title: 'Éxito',
-        description: `Tarea ${tareaForm.id ? 'actualizada' : 'creada'} correctamente`,
-      });
-    } catch (error: any) {
-      toast({
-        title: 'Error',
-        description: error.message || 'No se pudo guardar la tarea',
-        variant: 'destructive',
-      });
-    }
-  };
-
   const handleEliminarTarea = async (id: string, actividadId: string) => {
     if (!confirm('¿Está seguro de eliminar esta tarea?')) {
       return;
@@ -957,8 +898,17 @@ export default function PlaneacionPage() {
             doc.text(`Ponderación: ${actividad.ponderacion}% | Ejecución: ${(ejecucionesByActividad[actividad.id] || 0).toFixed(1)}%`, margin + 15, yPos);
             yPos += 6;
 
-            // Tareas
-            const tareas = tareasByActividad[actividad.id] || [];
+            if (actividad.plan_operativo) {
+              const planLines = doc.splitTextToSize(
+                `Se ejecuta mediante el plan operativo: ${actividad.plan_operativo.nombre} | Meses programados: ${textoMeses(Array.from(new Set(tareasQueMiden(actividad).flatMap((t) => t.meses))))}`,
+                maxWidth - 20,
+              );
+              doc.text(planLines, margin + 15, yPos);
+              yPos += planLines.length * 4 + 2;
+            }
+
+            // Tareas (las propias no cuentan si la mide un plan operativo)
+            const tareas = actividad.plan_operativo ? [] : tareasByActividad[actividad.id] || [];
             if (tareas.length > 0) {
               tareas.forEach((tarea, tIdx) => {
                 checkNewPage(15);
@@ -999,7 +949,7 @@ export default function PlaneacionPage() {
                 doc.text(recursosLines, margin + 20, yPos);
                 yPos += recursosLines.length * 3.5;
 
-                doc.text(`Periodo: ${formatDate(tarea.fecha_inicio)} - ${formatDate(tarea.fecha_fin)}`, margin + 20, yPos);
+                doc.text(`Meses programados: ${textoMeses(tarea.meses)}`, margin + 20, yPos);
                 yPos += 6;
               });
             }
@@ -1807,16 +1757,16 @@ export default function PlaneacionPage() {
                                                       </div>
                                                     </div>
                                                     
-                                                    {/* Periodo Cumplimiento - calculado desde tareas */}
+                                                    {/* Meses programados: meses en que alguna tarea se ejecuta */}
                                                     {(() => {
-                                                      const periodo = api.getPeriodoCumplimientoActividad(actividad.tareas ?? []);
-                                                      if (!periodo) {
+                                                      const meses = Array.from(new Set(tareasQueMiden(actividad).flatMap((t) => t.meses)));
+                                                      if (meses.length === 0) {
                                                         return (
                                                           <div className="flex items-start gap-1">
                                                             <div className="h-3 w-3 mt-0.5 shrink-0" />
                                                             <div>
-                                                              <span className="font-semibold text-muted-foreground">Periodo Cumplimiento:</span>{' '}
-                                                              <span className="text-muted-foreground italic text-xs">Sin tareas asignadas</span>
+                                                              <span className="font-semibold text-muted-foreground">Meses programados:</span>{' '}
+                                                              <span className="text-muted-foreground italic text-xs">{actividad.plan_operativo ? 'El plan operativo aún no tiene tareas' : 'Sin tareas asignadas'}</span>
                                                             </div>
                                                           </div>
                                                         );
@@ -1825,9 +1775,9 @@ export default function PlaneacionPage() {
                                                         <div className="flex items-start gap-1">
                                                           <div className="h-3 w-3 mt-0.5 shrink-0" />
                                                           <div>
-                                                            <span className="font-semibold text-muted-foreground">Periodo Cumplimiento:</span>{' '}
+                                                            <span className="font-semibold text-muted-foreground">Meses programados:</span>{' '}
                                                             <span className="text-foreground text-xs">
-                                                              {formatDate(periodo.inicio)} – {formatDate(periodo.fin)}
+                                                              {textoMeses(meses)}
                                                             </span>
                                                           </div>
                                                         </div>
@@ -1836,8 +1786,10 @@ export default function PlaneacionPage() {
                                                     
                                                     {/* Proyectado - visible para todos los usuarios */}
                                                     {(() => {
-                                                      const fechaRef = ultimoDiaDeMes(mesProyectado, añoProyectado);
-                                                      const proyectado = calcularProyectado(actividad, fechaRef);
+                                                      const proyectado = calcularProyectado(
+                                                        tareasQueMiden(actividad),
+                                                        mesDelPlan(selectedPeriodo.año, añoProyectado, mesProyectado),
+                                                      );
                                                       if (proyectado === null) return null;
                                                       
                                                       return (
@@ -1855,8 +1807,10 @@ export default function PlaneacionPage() {
                                                     
                                                     {/* Pendiente - visible para todos los usuarios */}
                                                     {(() => {
-                                                      const fechaRef = ultimoDiaDeMes(mesProyectado, añoProyectado);
-                                                      const proyectado = calcularProyectado(actividad, fechaRef);
+                                                      const proyectado = calcularProyectado(
+                                                        tareasQueMiden(actividad),
+                                                        mesDelPlan(selectedPeriodo.año, añoProyectado, mesProyectado),
+                                                      );
                                                       if (proyectado === null) return null;
                                                       
                                                       const ejecucion = ejecucionesByActividad[actividad.id] || 0;
@@ -1929,8 +1883,19 @@ export default function PlaneacionPage() {
                                                 </div>
                                               </div>
                                               
-                                              {/* Tareas Section */}
-                                              <div className="mt-4 pt-4 border-t">
+                                              {/* Con qué se mide, y las tareas propias */}
+                                              <div className="mt-4 pt-4 border-t space-y-2">
+                                                <FuenteEjecucion
+                                                  actividad={actividad}
+                                                  planes={planesOperativos}
+                                                  tareasPropias={(tareasByActividad[actividad.id] || []).length}
+                                                  editable={canEditTareas && (!actividad.bloqueada || isRector)}
+                                                  onCambio={async () => {
+                                                    await loadActividades(estrategia.id);
+                                                    await recargarActividad(actividad.id, estrategia.id, proyecto.id);
+                                                  }}
+                                                />
+                                                {(!actividad.plan_operativo || (tareasByActividad[actividad.id] || []).length > 0) && (
                                                 <Collapsible
                                                   open={openActividades[actividad.id]}
                                                   onOpenChange={(open) =>
@@ -1950,7 +1915,10 @@ export default function PlaneacionPage() {
                                                       <span className="font-semibold">
                                                         Tareas ({(tareasByActividad[actividad.id] || []).length})
                                                       </span>
-                                                      {tareasByActividad[actividad.id] && tareasByActividad[actividad.id].length > 0 && (
+                                                      {actividad.plan_operativo && (
+                                                        <span className="ml-2 text-xs text-muted-foreground">no cuentan en la ejecución</span>
+                                                      )}
+                                                      {!actividad.plan_operativo && tareasByActividad[actividad.id] && tareasByActividad[actividad.id].length > 0 && (
                                                         <Badge variant="secondary" className="ml-2">
                                                           Ejecución: {
                                                             (tareasByActividad[actividad.id].reduce((sum, t) => sum + (t.ejecucion || 0), 0) / 
@@ -1962,7 +1930,7 @@ export default function PlaneacionPage() {
                                                   </CollapsibleTrigger>
                                                   <CollapsibleContent className="mt-2">
                                                     <TareasTable
-                                                      canEdit={canEditTareas}
+                                                      canEdit={canEditTareas && !actividad.plan_operativo}
                                                       actividadId={actividad.id}
                                                       tareas={tareasByActividad[actividad.id] || []}
                                                       usuarios={usuarios}
@@ -1982,10 +1950,9 @@ export default function PlaneacionPage() {
                                                           tarea.meta,
                                                           tarea.responsables_ids,
                                                           tarea.recursos,
-                                                          tarea.fecha_inicio,
-                                                          tarea.fecha_fin
+                                                          tarea.meses
                                                         );
-                                                        await loadTareas(actividad.id);
+                                                        await recargarActividad(actividad.id, estrategia.id, proyecto.id);
                                                         toast({
                                                           title: 'Éxito',
                                                           description: 'Tarea creada correctamente',
@@ -1999,10 +1966,9 @@ export default function PlaneacionPage() {
                                                           tarea.meta,
                                                           tarea.responsables_ids,
                                                           tarea.recursos,
-                                                          tarea.fecha_inicio,
-                                                          tarea.fecha_fin
+                                                          tarea.meses
                                                         );
-                                                        await loadTareas(actividad.id);
+                                                        await recargarActividad(actividad.id, estrategia.id, proyecto.id);
                                                         toast({
                                                           title: 'Éxito',
                                                           description: 'Tarea actualizada correctamente',
@@ -2011,7 +1977,7 @@ export default function PlaneacionPage() {
                                                       onEliminar={async (id) => {
                                                         if (confirm('¿Está seguro de eliminar esta tarea?')) {
                                                           await api.deleteTarea(id);
-                                                          await loadTareas(actividad.id);
+                                                          await recargarActividad(actividad.id, estrategia.id, proyecto.id);
                                                           toast({
                                                             title: 'Éxito',
                                                             description: 'Tarea eliminada correctamente',
@@ -2019,11 +1985,12 @@ export default function PlaneacionPage() {
                                                         }
                                                       }}
                                                       onReload={async () => {
-                                                        await loadTareas(actividad.id);
+                                                        await recargarActividad(actividad.id, estrategia.id, proyecto.id);
                                                       }}
                                                     />
                                                   </CollapsibleContent>
                                                 </Collapsible>
+                                                )}
                                               </div>
                                             </CardContent>
                                           </Card>

@@ -111,6 +111,8 @@ export interface TareaPlaneacion {
   meta: string;
   responsables_ids: string[];
   recursos: string | null;
+  /** Meses programados (1-12); la base de datos deriva de aquí las fechas. */
+  meses: number[];
   fecha_inicio: string;
   fecha_fin: string;
   bloqueada: boolean;
@@ -132,4 +134,70 @@ export interface SeguimientoTarea {
   created_by: string | null;
   created_at: string;
   updated_at: string;
+}
+
+// ---------------------------------------------------------------------------
+// Planes operativos (formato único para cualquier fuente)
+// ---------------------------------------------------------------------------
+
+export interface TipoPlanOperativo {
+  id: string;
+  nombre: string;
+  /** Título del origen de la tarea en este tipo (Riesgo, Grupo de interés…). */
+  etiqueta_origen: string;
+  etiqueta_detalle: string;
+  /** Opciones de clasificación; vacío = el campo no se muestra. */
+  clasificaciones: string[];
+  activo: boolean;
+}
+
+export interface PlanOperativo {
+  id: string;
+  tipo_id: string;
+  proceso_id: string;
+  nombre: string;
+  objetivo: string | null;
+  año: number;
+  responsable_id: string | null;
+  bloqueado: boolean;
+  tipo: TipoPlanOperativo;
+  proceso: { nombre: string };
+  responsable: { nombre_completo: string } | null;
+}
+
+/** Totales de un plan al mes de corte (RPC `get_resumen_planes_operativos`). */
+export interface ResumenPlanOperativo {
+  plan_id: string;
+  total_tareas: number;
+  tareas_cumplidas: number;
+  tareas_atrasadas: number;
+  porcentaje_ejecucion: number;
+  porcentaje_esperado: number;
+}
+
+export interface AvanceOperativo {
+  id: string;
+  tarea_id: string;
+  mes: number;
+  /** Lo ejecutado en el mes, no el acumulado. */
+  porcentaje: number;
+  descripcion: string;
+  evidencia: string | null;
+  observaciones: string | null;
+}
+
+export interface TareaOperativa {
+  id: string;
+  plan_id: string;
+  origen: string;
+  clasificacion: string | null;
+  detalle: string | null;
+  descripcion: string;
+  meta: string;
+  indicador: string | null;
+  recursos: string | null;
+  responsables_ids: string[];
+  /** Meses programados (1-12) del año del plan. */
+  meses: number[];
+  avances: AvanceOperativo[];
 }
