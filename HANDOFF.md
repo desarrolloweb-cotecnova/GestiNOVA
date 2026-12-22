@@ -73,16 +73,18 @@ con datos reales): es el siguiente hito.
       `favicon.svg`, `favicon.ico`, `apple-touch-icon.png`).
 - [ ] Logo oficial en versión clara: reemplazar `public/Logo_GestiNOVA_Verde.svg`
       (provisional; hoy ninguna pantalla lo usa).
-- [ ] Decidir el dominio final (`gestinova.vercel.app` u otro) y ajustar Site
-      URL / Redirect URLs de Supabase Auth.
+- [x] Dominio oficial: `https://gestinova.cotecnova.edu.co`.
+- [ ] Confirmar que Site URL y Redirect URLs de Supabase Auth usan ese dominio.
 
-### Supabase: definir cuál es el proyecto real
-- [ ] **Hay dos proyectos con las migraciones `00001`–`00013` aplicadas** (2026-12-22):
-      `gesti-nova` (ref `xjeqfuyzauibttoijalx`, organización `gestinova`), aplicadas con la Supabase
-      CLI, y `GestiNOVA` (ref `grmxzkhwxxmnvdenyarl`), al que apuntaba el `.env` local, donde la
-      `00013` se aplicó con el conector de Supabase de Rectoría.
-- [ ] Comprobar a cuál apuntan `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` en Vercel, dejar todos los
-      entornos en ese proyecto y no eliminar el otro sin revisar antes sus datos.
+### Supabase: proyecto real
+- [x] **El proyecto real es `GestiNOVA`, ref `grmxzkhwxxmnvdenyarl`** (verificado el 2026-12-22): es al que
+      se conecta el sitio oficial, `https://gestinova.cotecnova.edu.co`, y tiene aplicadas `00001`–`00013`.
+- [ ] Hay un segundo proyecto, `gesti-nova` (ref `xjeqfuyzauibttoijalx`), que el sitio oficial **no** usa,
+      aunque la Supabase CLI de un equipo quedó vinculada a él. Vincularla al real
+      (`npx supabase link --project-ref grmxzkhwxxmnvdenyarl`) antes de otro `db push`, y no eliminar
+      el segundo sin revisar antes sus datos.
+- [ ] El repositorio se publica en dos cuentas de Vercel (`gestinova-9868` y `credinova-3371s-projects`):
+      identificar cuál tiene el dominio oficial, y revisar o retirar la otra.
 - Para otro entorno, en el SQL Editor: primero
       `supabase/sql_editor/1_verificar_migraciones.sql` (solo lectura, dice qué está aplicado) y luego
       `supabase/sql_editor/2_aplicar_00011_00012_00013.sql` (las tres en una transacción; idempotente).
