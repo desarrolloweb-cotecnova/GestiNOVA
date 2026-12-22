@@ -24,7 +24,11 @@ WITH f AS (
   ('00013', 'Actividades por plan operativo', EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'actividades_planeacion' AND column_name = 'plan_operativo_id')
      AND EXISTS (SELECT 1 FROM f WHERE nombre = 'vincular_plan_operativo')
      AND EXISTS (SELECT 1 FROM f WHERE nombre = 'calcular_ejecucion_actividad' AND def LIKE '%calcular_plan_operativo%')
-     AND EXISTS (SELECT 1 FROM f WHERE nombre = 'calcular_proyectado_actividad' AND def LIKE '%calcular_plan_operativo%'))
+     AND EXISTS (SELECT 1 FROM f WHERE nombre = 'calcular_proyectado_actividad' AND def LIKE '%calcular_plan_operativo%')),
+  ('00014', 'Evaluación de desempeño', to_regclass('public.evaluaciones_desempeno') IS NOT NULL
+     AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'perfiles_detalle' AND column_name = 'gestiona_desempeno')
+     AND EXISTS (SELECT 1 FROM f WHERE nombre = 'accion_acta_desempeno')
+     AND coalesce(has_table_privilege('authenticated', to_regclass('public.evaluaciones_desempeno'), 'SELECT'), false))
 )
 SELECT migracion, que_incluye, CASE WHEN aplicada THEN 'APLICADA' ELSE 'PENDIENTE' END AS estado
 FROM revisar
