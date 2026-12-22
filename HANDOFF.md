@@ -3,9 +3,9 @@
 Documento de traspaso. Estado al **12 de diciembre de 2026**, preparado para
 continuar el desarrollo desde la nueva cuenta de Claude
 (`desarrolloweb@cotecnova.edu.co`), separada de las actividades de Rectoría.
-**Actualización 21 de diciembre de 2026:** se añadieron las migraciones `00011`
-(planes operativos) y `00012` (proyectado por meses programados), y el 22 de diciembre
-`00013` (actividades medidas con un plan operativo); ver §1, §2, §3 y §5.4.
+**Actualización 22 de diciembre de 2026:** se añadieron las migraciones `00011`
+(planes operativos), `00012` (proyectado por meses programados) y `00013` (actividades
+medidas con un plan operativo); ver §1, §2, §3 y §5.4.
 
 Arquitectura, comandos, esquema, roles y RLS: ver **[CLAUDE.md](CLAUDE.md)**.
 Guía de puesta en marcha paso a paso: **[docs/MIGRACION.md](docs/MIGRACION.md)**.
@@ -38,7 +38,7 @@ T1–T21) se ejecutan con el resultado esperado sobre PostgreSQL 16 local.
 | Mis Tareas (registro de avances, Gantt, informes PDF) | `/panel/tareas` | ✅ Código listo (pantalla heredada de Medo, corregida, no rediseñada) |
 | Mapa de Procesos (personas y planes por eje/macroproceso/proceso) | `/panel/mapa-procesos` | ✅ Código listo |
 | Planes de Acción (Periodo → Proyecto → Estrategia → Actividad → Tarea, bloqueo) | `/panel/planeacion` | ✅ Código listo (heredada, corregida) |
-| Planes Operativos (formato único por fuente, avance mensual) | `/panel/planes-operativos` | ✅ Código listo — ⏳ aplicar `00011`–`00013` **antes** de publicar |
+| Planes Operativos (formato único por fuente, avance mensual) | `/panel/planes-operativos` | ✅ Código listo — requiere `00011`–`00013` en la base de datos |
 | Seguimiento (revisión de dirección, bloqueo de avances) | `/panel/seguimiento` | ✅ Código listo (heredada, corregida) |
 | Reportes (ejecución vs. proyectado, PDF y Excel) | `/panel/reportes` | ✅ Código listo (heredada, corregida) |
 | Configuración → Usuarios (activar, rol, proceso, reset 2FA, borrar) | `/panel/configuracion/usuarios` | ✅ Código listo — ⚠️ reset 2FA no cierra sesiones (§2) |
@@ -76,15 +76,23 @@ con datos reales): es el siguiente hito.
 - [ ] Decidir el dominio final (`gestinova.vercel.app` u otro) y ajustar Site
       URL / Redirect URLs de Supabase Auth.
 
+### Supabase: definir cuál es el proyecto real
+- [ ] **Hay dos proyectos con las migraciones `00001`–`00013` aplicadas** (2026-12-22):
+      `gesti-nova` (ref `xjeqfuyzauibttoijalx`, organización `gestinova`), aplicadas con la Supabase
+      CLI, y `GestiNOVA` (ref `grmxzkhwxxmnvdenyarl`), al que apuntaba el `.env` local, donde la
+      `00013` se aplicó con el conector de Supabase de Rectoría.
+- [ ] Comprobar a cuál apuntan `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` en Vercel, dejar todos los
+      entornos en ese proyecto y no eliminar el otro sin revisar antes sus datos.
+- Para otro entorno, en el SQL Editor: primero
+      `supabase/sql_editor/1_verificar_migraciones.sql` (solo lectura, dice qué está aplicado) y luego
+      `supabase/sql_editor/2_aplicar_00011_00012_00013.sql` (las tres en una transacción; idempotente).
+      Si se aplican desde el SQL Editor, `supabase migration list` no las verá como aplicadas.
+
 ### Planes Operativos
-- [ ] **Aplicar `00011`, `00012` y `00013` en Supabase** (proyecto `gestiNova`, ref
-      `grmxzkhwxxmnvdenyarl`), en ese orden y **antes** de publicar el frontend (sin
-      ellas, Planes Operativos, Planes de Acción y Mis Tareas muestran error). Intento
-      del 2026-12-21 fallido: la cuenta de la Supabase CLI de ese equipo solo ve
-      CampusNOVA (`403`). Opciones: `npx supabase login` con la cuenta dueña y luego
-      `npx supabase db push`, o pegar los archivos en el SQL Editor (son idempotentes).
+- [x] Frontend, selector de meses en los planes de acción y pruebas de permisos (`supabase/tests/02` a `04`).
 - [x] Fase 2: cada actividad de un plan de acción elige si se mide con sus tareas o
       con un plan operativo de su proceso y año (`00013`).
+- [ ] Probar con una cuenta real (Google): crear un plan operativo, vincularlo y revisar Reportes.
 - [ ] Valorar incluir las tareas operativas en Mis Tareas, Seguimiento y la alerta
       diaria de vencimientos.
 
@@ -174,6 +182,7 @@ con datos reales): es el siguiente hito.
 | Meses programados en vez de fechas + 12 columnas con "X"; % esperado, cumplimiento y estado calculados | Nadie digita lo que se puede calcular; es la fórmula de los Excel. |
 | Eliminar y bloquear planes operativos: **solo el Rector** (no el Admin General) | Decisión de Rectoría; plan bloqueado = congelado para todos. |
 | Proyectado de los planes de acción por meses programados (`00012`), ponderado hacia arriba | El cálculo por días hacía "avanzar" meses sin actividad y perdía las ponderaciones; ahora es comparable con la ejecución. |
+| Una actividad se mide con **una** fuente: sus tareas o un plan operativo (`00013`) | Evita registrar dos veces lo mismo; las tareas propias se conservan y vuelven a contar al desvincular. |
 
 ---
 
@@ -276,8 +285,10 @@ iniciar sesión en Supabase y Vercel con la cuenta del proyecto.
 | `supabase/migrations/00005_notificaciones.sql` | Notificaciones y job pg_cron |
 | `supabase/migrations/00006_monitoreo_keepalive_realtime.sql` | Monitoreo, `keepalive()`, realtime |
 | `supabase/migrations/00011_planes_operativos.sql` | Planes operativos: tipos, planes, tareas, avances, permisos y resumen |
-| `supabase/migrations/00013_actividades_por_plan_operativo.sql` | Actividades medidas con un plan operativo |
 | `supabase/migrations/00012_proyectado_por_meses.sql` | `meses` en `tareas_planeacion` y proyectado por meses programados |
+| `supabase/migrations/00013_actividades_plan_operativo.sql` | Actividad medida con un plan operativo (`plan_operativo_id`, `vincular_plan_operativo`) |
+| `supabase/sql_editor/1_verificar_migraciones.sql` | Solo lectura: qué migraciones (00001–00013) y si `pg_cron` están en Supabase |
+| `supabase/sql_editor/2_aplicar_00011_00012_00013.sql` | Las tres migraciones en una sola transacción, para el SQL Editor |
 | `supabase/tests/00_stub_supabase.sql` + `01_permisos.sql` | Simulación de Supabase y casos de permisos en PostgreSQL local |
 | `api/keepalive.js`, `.github/workflows/supabase-keepalive.yml` | Keepalive |
 | `docs/MIGRACION.md` | Comandos (`supabase link`, `supabase db push`, `supabase functions deploy`) y SQL del primer Rector |
