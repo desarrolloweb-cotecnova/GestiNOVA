@@ -27,7 +27,7 @@ migraciones y documentación.
 Navegador (SPA React)
    │  supabase-js (anon key + JWT del usuario, flujo PKCE)
    ▼
-Supabase (proyecto `gesti-nova`, ref `xjeqfuyzauibttoijalx`, organización `gestinova`; ver HANDOFF.md)
+Supabase (hay dos proyectos, `gesti-nova` y `GestiNOVA`; cuál es el real está por definir, ver HANDOFF.md)
    ├─ Postgres + RLS  ← toda la autorización real vive aquí (exige AAL2)
    ├─ Auth (solo Google OAuth @cotecnova.edu.co + MFA TOTP obligatorio)
    ├─ Realtime (solo la tabla `notificaciones`, para la campana)
@@ -75,13 +75,13 @@ src/
 │   ├── ui/                         # shadcn/ui (no editar salvo necesidad; excluido del typecheck)
 │   ├── layouts/AppLayout.tsx       # Layout del panel: menú por rol, MfaGuard, cuenta pendiente
 │   ├── auth/                       # MfaGuard, MfaEnrollCard, MfaVerifyCard, AuthenticatorApps
-│   ├── di/                         # TareasTable, RegistroAvanceDialog, GanttChart
+│   ├── di/                         # TareasTable, RegistroAvanceDialog, GanttChart, SelectorMeses; planes-operativos/ (diálogos del módulo)
 │   ├── common/                     # NotificacionesBell (realtime), SessionExpiryNotice, PageMeta
 │   └── RoleGuard.tsx               # Protección de secciones por rol (UX)
 ├── hooks/                          # use-session-expiry, use-debounce, use-mobile, use-toast
 ├── lib/                            # mfa, session-policy (8 h), dateUtils, assets (logos), utils
 ├── pages/                          # LoginPage, AuthCallbackPage, CuentaPendientePage, NotFound
-├── pages/panel/                    # Dashboard, Tareas, MapaProcesos, Planeacion, Seguimiento,
+├── pages/panel/                    # Dashboard, Tareas, MapaProcesos, Planeacion, PlanesOperativos, PlanOperativo, Seguimiento,
 │                                   # Reportes, Perfil, Seguridad
 ├── pages/panel/configuracion/      # Usuarios, Procesos (estructura organizacional), Monitoreo
 └── types/types.ts                  # UserRole, Profile y constantes de roles
@@ -159,6 +159,18 @@ for f in supabase/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -d gestinova_test
 
 ```bash
 psql -d gestinova_test -f supabase/tests/01_permisos.sql
+```
+
+```bash
+psql -d gestinova_test -f supabase/tests/02_planes_operativos.sql   # usa los datos que deja 01
+```
+
+```bash
+psql -d gestinova_test -f supabase/tests/03_proyectado_por_meses.sql
+```
+
+```bash
+psql -d gestinova_test -f supabase/tests/04_actividades_por_plan_operativo.sql   # usa los datos de 03
 ```
 
 ```bash
@@ -269,7 +281,7 @@ Jerarquía: **Periodo (proceso + año) → Proyecto → Estrategia → Actividad
 | `periodos_planeacion` | `proceso_id → procesos` (RESTRICT), `proceso` (nombre copiado por trigger; no editar), `año` (2020–2100), `created_by`. **UNIQUE (`proceso_id`, `año`)**: un plan por proceso y año. |
 | `proyectos_planeacion` | `periodo_id`, `nombre`, `ponderacion` (0–100), `bloqueada`. |
 | `estrategias_planeacion` | `proyecto_id`, `nombre`, `ponderacion`, `resultado_esperado`, `bloqueada`. |
-| `actividades_planeacion` | `estrategia_id`, `descripcion`, `meta`, `ponderacion`, `bloqueada`, `plan_operativo_id → planes_operativos` (00013, RESTRICT, opcional). |
+| `actividades_planeacion` | `estrategia_id`, `descripcion`, `meta`, `ponderacion`, `bloqueada`, `plan_operativo_id → planes_operativos` (00013, RESTRICT; NULL = se mide con sus tareas). |
 | `tareas_planeacion` | `actividad_id`, `descripcion`, `objetivo`, `meta`, `responsables_ids uuid[]` (≥ 1, índice GIN), `recursos`, `fecha_inicio`, `fecha_fin` (≥ inicio), `meses integer[]` (00012), `bloqueada`. |
 
 **Meses programados (00012).** `tareas_planeacion.meses` (1–12, NOT NULL, ≥ 1) son los meses del año
@@ -278,20 +290,12 @@ notificaciones, orden) pero se **derivan** de los meses: primer día del primer 
 último (trigger `tareas_sincronizar_meses`). Si un cliente solo envía fechas, los meses se deducen de
 ellas (`meses_de_fechas`), así que el frontend anterior sigue funcionando.
 
-**Actividad medida con un plan operativo (00013).** Cada actividad elige **una** fuente de ejecución:
-`plan_operativo_id` NULL → sus tareas (como siempre); con un id → ejecución y proyectado son los de ese
-plan operativo (promedio simple de sus tareas, `calcular_plan_operativo`). El plan debe ser del mismo
-proceso y año (trigger por los dos lados). Las tareas propias se conservan pero no cuentan ni generan
-alertas de vencimiento mientras haya plan vinculado. Se cambia solo con la RPC `vincular_plan_operativo`
-(el líder no puede editar la actividad por RLS). Estrategia, proyecto, proceso y reportes heredan el
-cambio porque se apoyan en las dos funciones de la actividad.
-
 ### Planes operativos (00011)
 Formato único para los planes que se siguen mes a mes (relacionamiento con grupos de interés,
 fortalecimiento del SGC, tratamiento de riesgos…). Lo que cambia entre fuentes son tres datos de la
 tarea (origen, detalle, clasificación) cuyos **títulos los define el tipo de plan**: una fuente nueva es
-una fila en `tipos_plan_operativo`, no otra tabla ni otra pantalla. Independientes de la jerarquía de
-planes de acción.
+una fila en `tipos_plan_operativo`, no otra tabla ni otra pantalla. Un plan
+operativo puede medir actividades de los planes de acción (00013, abajo).
 
 | Tabla | Columnas clave |
 |---|---|
@@ -303,6 +307,19 @@ planes de acción.
 Cálculos (nadie los digita): % esperado de la tarea = meses programados hasta el corte ÷ meses
 programados; ejecución de la tarea = suma de sus avances (tope 100); del plan = promedio simple de sus
 tareas. Tarea **atrasada** = esperado > 0 y ejecutado < 50 % del esperado (umbral de los Excel).
+Las fórmulas se repiten en `src/lib/meses.ts`, `src/lib/planesOperativos.ts` y `calcularProyectado`
+(`PlaneacionPage`): **si cambia una, cambiar la otra**.
+
+**Bloquear y eliminar planes operativos es exclusivo del rol `rector`** (`es_rector()`): aquí Admin
+General **no** equivale a Rector, a diferencia del resto de la aplicación.
+
+**Actividades medidas con un plan operativo (00013).** Cada actividad elige UNA fuente:
+`plan_operativo_id` NULL → sus tareas; con valor → ejecución y proyectado son los del plan, que debe ser
+del mismo proceso y año. La elige quien gestiona las tareas (planeador o líder del proceso) con
+`vincular_plan_operativo`; si la actividad está bloqueada, solo Rector/Admin General. Las tareas propias se
+conservan pero no cuentan, y no aparecen en Inicio, Mis Tareas ni en las alertas mientras haya un plan. Un
+plan vinculado no se puede eliminar ni cambiar de proceso o año. Las tareas operativas aún no aparecen en
+Mis Tareas, Seguimiento ni en las alertas.
 
 ### Seguimiento (00003)
 | Tabla | Columnas clave |
@@ -334,14 +351,14 @@ tareas. Tarea **atrasada** = esperado > 0 y ejecutado < 50 % del esperado (umbra
 | `puede_registrar_avance(uuid tarea)` | DEFINER | Responsable de la tarea, planeador o líder del proceso. |
 | `toggle_bloqueo_proyecto/estrategia/actividad/tarea(id, bool)` | INVOKER | RPC de bloqueo; solo Rector/Admin General. |
 | `toggle_bloqueo_seguimiento(id, bool)` | INVOKER | Bloquear un avance; solo Rector/Admin General. |
-| `calcular_ejecucion_tarea/actividad/estrategia/proyecto/proceso(id, p_año, p_mes=12)` | INVOKER | Tarea = suma de avances del año hasta el mes (tope 100); actividad = promedio simple; estrategia/proyecto/proceso = promedio ponderado. |
+| `calcular_ejecucion_tarea/actividad/estrategia/proyecto/proceso(id, p_año, p_mes=12)` | INVOKER | Tarea = suma de avances del año hasta el mes (tope 100); actividad = promedio simple, o la del plan operativo vinculado (00013); estrategia/proyecto/proceso = promedio ponderado. |
 | `calcular_total_mensual_tarea(tarea, mes, año)`, `calcular_total_mensual(actividad, mes, año)` | INVOKER | Total registrado en un mes. |
 | `esperado_tarea_operativa(meses[], mes)` | IMMUTABLE | **Única fórmula del proyectado** (00011): meses programados ≤ corte ÷ meses programados × 100. La usan los planes operativos y los de acción. |
-| `calcular_proyectado_actividad(id, p_año, p_mes)` | INVOKER | (00012) Promedio simple del esperado de sus tareas. Año posterior al del plan = 12; anterior = 0. Desde 00013, si tiene plan operativo vinculado, el esperado del plan. |
-| `calcular_plan_operativo(plan, p_año, p_mes=12)` | INVOKER | (00013) `ejecucion` y `esperado` de un plan operativo al corte. `calcular_ejecucion_actividad` también lo usa cuando la actividad tiene plan vinculado. |
-| `vincular_plan_operativo(actividad, plan)` | DEFINER | (00013) Elige la fuente de la actividad (`NULL` = volver a las tareas). Exige `puede_gestionar_tareas`; actividad no bloqueada salvo acceso total; toca solo esa columna. |
+| `calcular_proyectado_actividad(id, p_año, p_mes)` | INVOKER | (00012, 00013) Promedio simple del esperado de sus tareas, o el del plan operativo vinculado. Año posterior al del plan = 12; anterior = 0. |
 | `calcular_proyectado_estrategia/proyecto/proceso(id, p_año, p_mes)` | INVOKER | (00012) Promedio **ponderado**, igual que la ejecución. Antes (00004) era por días entre la primera `fecha_inicio` y la última `fecha_fin`; `porcentaje_proyectado` se eliminó. |
 | `meses_de_fechas(inicio, fin, año)` | IMMUTABLE | (00012) Meses del año que toca un rango; si queda fuera del año, enero o diciembre. Sin EXECUTE para clientes. |
+| `calcular_plan_operativo(plan, p_año, p_mes)` | INVOKER | (00013) `ejecucion` y `esperado` de un plan operativo al corte. |
+| `vincular_plan_operativo(actividad, plan)` | DEFINER | (00013) Elige con qué se mide la actividad (`NULL` = sus tareas). |
 | `get_proceso_ejecucion_reporte(p_año, p_mes)` | INVOKER | Ejecución y proyectado por proceso. |
 | `get_proyectos_by_proceso(p_proceso_nombre, p_año, p_mes)` | INVOKER | Proyectos de un proceso (por **nombre**). |
 | `get_estrategias_by_proyecto_reporte(p_proyecto_id, p_año, p_mes)` | INVOKER | Estrategias de un proyecto. |
@@ -372,13 +389,13 @@ Todas las RPC de cliente: `REVOKE … FROM PUBLIC, anon` + `GRANT … TO authent
 | `profiles_quitar_responsable` | `profiles` (AFTER DELETE) | `quitar_responsable_eliminado()` | Quita la cuenta borrada de las tareas (de planeación y, desde 00011, operativas) con más responsables. |
 | `tareas_sincronizar_meses` | `tareas_planeacion` | `tareas_sincronizar_meses()` | (00012) Mandan los meses: recalcula `fecha_inicio`/`fecha_fin`; si solo cambian las fechas, deduce los meses. |
 | `planes_operativos_proteger` | `planes_operativos` | `planes_operativos_proteger()` | Responsable obligatorio al crear; `bloqueado` solo lo cambia el Rector; plan bloqueado = congelado; cambiar el proceso, solo planeadores; `created_by` inmutable. |
+| `actividades_validar_plan_operativo` | `actividades_planeacion` | `actividad_validar_plan_operativo()` | (00013) El plan debe ser del mismo proceso y año. |
+| `planes_operativos_conservar_vinculo` | `planes_operativos` | `plan_operativo_conservar_vinculo()` | (00013) Un plan vinculado no cambia de proceso ni de año. |
 | `planes_operativos_updated_at`, `tareas_operativas_updated_at`, `avances_operativos_updated_at` | las 3 tablas | `set_updated_at()` | `updated_at`. |
 | `tareas_operativas_normalizar` | `tareas_operativas` | `tareas_operativas_normalizar()` | Meses sin repetir y ordenados. |
 | `tareas_operativas_validar_responsables` | `tareas_operativas` | `validar_responsables()` | Igual que en planeación. |
 | `tareas_operativas_notificar` | `tareas_operativas` (AFTER) | `notificar_tarea_operativa()` | Notifica a los responsables nuevos con enlace a `/panel/planes-operativos/<id>`. |
 | `avances_operativos_validar` | `avances_operativos` | `avances_operativos_validar()` | No se cambia la tarea; `created_by` fijo; la suma de la tarea ≤ 100 %. |
-| `actividades_validar_plan_operativo` | `actividades_planeacion` | `actividad_validar_plan_operativo()` | (00013) El plan vinculado debe ser del mismo proceso y año. |
-| `planes_operativos_conservar_vinculo` | `planes_operativos` | `plan_operativo_conservar_vinculo()` | (00013) No se cambia proceso ni año de un plan que mide actividades. |
 | `tareas_notificar_asignacion` | `tareas_planeacion` | `notificar_tarea_asignada()` | Notifica a los responsables nuevos (no al que asigna). |
 | `seguimiento_updated_at` | `seguimiento_tareas` | `set_updated_at()` | `updated_at`. |
 | `seguimiento_derivar_periodo` | `seguimiento_tareas` | `seguimiento_derivar_periodo()` | `mes`/`año` = los de `fecha_avance` (corrige el desfase UTC-5 de Medo). |
@@ -414,8 +431,8 @@ Columna `profiles.role` (text con CHECK). Constantes en `src/types/types.ts`.
 | Líder de proceso | `lider` | Gestiona las **tareas** de los planes de su proceso (`profiles.proceso_id`) y registra avances en ellas. |
 | Colaborador | `colaborador` | Rol por defecto. Ve todo en lectura; registra avances en las tareas donde es responsable. |
 
-Menú por rol (UX, `AppLayout.tsx`): Inicio, Mis Tareas y Mapa de Procesos para
-todos; Planes de Acción y Reportes para `rector`, `admin`, `admin_di`, `lider`;
+Menú por rol (UX, `AppLayout.tsx`): Inicio, Mapa de Procesos, Planes Operativos y
+Mis Tareas para todos; Planes de Acción y Reportes para `rector`, `admin`, `admin_di`, `lider`;
 Seguimiento y Configuración solo para `rector`, `admin`.
 
 Reglas de cuenta:

@@ -73,7 +73,7 @@ SELECT as_user('00000000-0000-0000-0000-000000000002');
 UPDATE proyectos_planeacion SET nombre='cambio';
 \echo '--- T16b: admin DI no puede bloquear -> ERROR'
 SELECT toggle_bloqueo_actividad('40000000-0000-0000-0000-000000000001', true);
-\echo '--- T17: cálculos (ejecución 30, proyectado a marzo ~24.66)'
+\echo '--- T17: cálculos (ejecución 30, proyectado a marzo 25: 3 de 12 meses)'
 SELECT calcular_ejecucion_tarea('50000000-0000-0000-0000-000000000001',2027,12) t,
        calcular_ejecucion_proceso('10000000-0000-0000-0000-000000000001',2027,12) p,
        calcular_proyectado_proceso('10000000-0000-0000-0000-000000000001',2027,3) proy;

@@ -10,6 +10,8 @@ const DashboardPage = lazy(() => import('./pages/panel/DashboardPage'));
 const TareasPage = lazy(() => import('./pages/panel/TareasPage'));
 const MapaProcesosPage = lazy(() => import('./pages/panel/MapaProcesosPage'));
 const PlaneacionPage = lazy(() => import('./pages/panel/PlaneacionPage'));
+const PlanesOperativosPage = lazy(() => import('./pages/panel/PlanesOperativosPage'));
+const PlanOperativoPage = lazy(() => import('./pages/panel/PlanOperativoPage'));
 const SeguimientoPage = lazy(() => import('./pages/panel/SeguimientoPage'));
 const ReportesPage = lazy(() => import('./pages/panel/ReportesPage'));
 const UsuariosPage = lazy(() => import('./pages/panel/configuracion/UsuariosPage'));
@@ -37,9 +39,11 @@ const config = (el: ReactNode) => <RoleGuard allowedRoles={['rector', 'admin']}>
 /** Rutas del panel (requieren sesión, cuenta activa y doble factor). */
 export const panelRoutes: RouteConfig[] = [
   { name: 'Inicio', path: '/panel', element: <DashboardPage /> },
-  { name: 'Mis Tareas', path: '/panel/tareas', element: <TareasPage /> },
   { name: 'Mapa de Procesos', path: '/panel/mapa-procesos', element: <MapaProcesosPage /> },
   { name: 'Planes de Acción', path: '/panel/planeacion', element: <PlaneacionPage /> },
+  { name: 'Planes Operativos', path: '/panel/planes-operativos', element: <PlanesOperativosPage /> },
+  { name: 'Plan Operativo', path: '/panel/planes-operativos/:planId', element: <PlanOperativoPage /> },
+  { name: 'Mis Tareas', path: '/panel/tareas', element: <TareasPage /> },
   { name: 'Seguimiento', path: '/panel/seguimiento', element: <SeguimientoPage /> },
   { name: 'Reportes', path: '/panel/reportes', element: <ReportesPage /> },
   { name: 'Configuración', path: '/panel/configuracion', element: <Navigate to="/panel/configuracion/usuarios" replace /> },

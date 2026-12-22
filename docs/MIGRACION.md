@@ -66,6 +66,9 @@ O bien, en **SQL Editor**, ejecuta en orden los archivos de `supabase/migrations
 | `00007` y `00008` | Cuentas iniciales: Rector y Admin General |
 | `00009_sesiones_y_responsables` | Cierre de sesiones al restablecer el 2FA y responsables eliminados |
 | `00010_permisos_tablas` | Permisos (`GRANT`) de las tablas; sin ella nadie puede entrar (error `42501`) |
+| `00011_planes_operativos` | Módulo Planes Operativos: tipos, planes, tareas, avances mensuales y permisos |
+| `00012_proyectado_por_meses` | % proyectado de los planes de acción según los meses programados |
+| `00013_actividades_plan_operativo` | Actividades de los planes de acción medidas con un plan operativo |
 
 > `00005` programa la alerta diaria con **pg_cron** si la extensión existe. Si
 > aparece el aviso "pg_cron no disponible", actívala en **Database → Extensions →

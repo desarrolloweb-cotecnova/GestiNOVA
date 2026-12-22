@@ -24,7 +24,8 @@ import {
 import MultiSelect from '@/components/ui/multi-select';
 import RegistroAvanceDialog from './RegistroAvanceDialog';
 import { Plus, Edit, Trash2, ClipboardCheck, Eye, Lock, Unlock } from 'lucide-react';
-import { formatDate, toDateInputValue } from '@/lib/dateUtils';
+import { SelectorMeses } from './SelectorMeses';
+import { textoMeses } from '@/lib/meses';
 import { useToast } from '@/hooks/use-toast';
 import type { Profile } from '@/types/types';
 import * as api from '@/db/api';
@@ -37,8 +38,7 @@ interface TareaPlaneacion {
   meta: string;
   responsables_ids: string[];
   recursos: string;
-  fecha_inicio: string;
-  fecha_fin: string;
+  meses: number[];
   bloqueada?: boolean;
   created_at: string;
   responsables?: Profile[];
@@ -98,8 +98,7 @@ export default function TareasTable({
     meta: '',
     responsables_ids: [] as string[],
     recursos: '',
-    fecha_inicio: '',
-    fecha_fin: '',
+    meses: [] as number[],
   });
 
   const handleOpenDialog = (tarea?: TareaPlaneacion) => {
@@ -111,8 +110,7 @@ export default function TareasTable({
         meta: tarea.meta,
         responsables_ids: tarea.responsables_ids,
         recursos: tarea.recursos,
-        fecha_inicio: tarea.fecha_inicio,
-        fecha_fin: tarea.fecha_fin,
+        meses: tarea.meses,
       });
     } else {
       setTareaForm({
@@ -122,8 +120,7 @@ export default function TareasTable({
         meta: '',
         responsables_ids: [],
         recursos: '',
-        fecha_inicio: '',
-        fecha_fin: '',
+        meses: [],
       });
     }
     setDialogOpen(true);
@@ -143,8 +140,8 @@ export default function TareasTable({
       toast({ title: 'Error', description: 'Seleccione al menos un responsable', variant: 'destructive' });
       return;
     }
-    if (!tareaForm.fecha_inicio || !tareaForm.fecha_fin || tareaForm.fecha_fin < tareaForm.fecha_inicio) {
-      toast({ title: 'Error', description: 'Revise las fechas: la fecha final no puede ser anterior a la inicial', variant: 'destructive' });
+    if (tareaForm.meses.length === 0) {
+      toast({ title: 'Error', description: 'Marque al menos un mes de ejecución', variant: 'destructive' });
       return;
     }
     const tareaData = {
@@ -154,16 +151,19 @@ export default function TareasTable({
       meta: tareaForm.meta,
       responsables_ids: tareaForm.responsables_ids,
       recursos: tareaForm.recursos,
-      fecha_inicio: tareaForm.fecha_inicio,
-      fecha_fin: tareaForm.fecha_fin,
+      meses: tareaForm.meses,
     };
 
-    if (tareaForm.id) {
-      await onActualizar(tareaForm.id, tareaData);
-    } else {
-      await onCrear(tareaData);
+    try {
+      if (tareaForm.id) {
+        await onActualizar(tareaForm.id, tareaData);
+      } else {
+        await onCrear(tareaData);
+      }
+      setDialogOpen(false);
+    } catch (error: any) {
+      toast({ title: 'Error', description: error.message || 'No se pudo guardar la tarea', variant: 'destructive' });
     }
-    setDialogOpen(false);
   };
 
   const handleToggleBloqueo = async (tarea: TareaPlaneacion) => {
@@ -265,30 +265,8 @@ export default function TareasTable({
                   rows={2}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label htmlFor="tarea-fecha-inicio">Fecha Inicio</Label>
-                  <Input
-                    id="tarea-fecha-inicio"
-                    type="date"
-                    value={toDateInputValue(tareaForm.fecha_inicio)}
-                    onChange={(e) =>
-                      setTareaForm({ ...tareaForm, fecha_inicio: e.target.value })
-                    }
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="tarea-fecha-fin">Fecha Final</Label>
-                  <Input
-                    id="tarea-fecha-fin"
-                    type="date"
-                    value={toDateInputValue(tareaForm.fecha_fin)}
-                    onChange={(e) =>
-                      setTareaForm({ ...tareaForm, fecha_fin: e.target.value })
-                    }
-                  />
-                </div>
-              </div>
+              <SelectorMeses value={tareaForm.meses} año={año}
+                onChange={(meses) => setTareaForm({ ...tareaForm, meses })} />
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setDialogOpen(false)}>
@@ -345,19 +323,9 @@ export default function TareasTable({
                 <Label className="font-semibold">Recursos</Label>
                 <p className="text-sm mt-1">{selectedTarea.recursos}</p>
               </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label className="font-semibold">Fecha Inicio</Label>
-                  <p className="text-sm mt-1">
-                    {formatDate(selectedTarea.fecha_inicio)}
-                  </p>
-                </div>
-                <div>
-                  <Label className="font-semibold">Fecha Final</Label>
-                  <p className="text-sm mt-1">
-                    {formatDate(selectedTarea.fecha_fin)}
-                  </p>
-                </div>
+              <div>
+                <Label className="font-semibold">Meses programados</Label>
+                <p className="text-sm mt-1">{textoMeses(selectedTarea.meses)}</p>
               </div>
               <div>
                 <Label className="font-semibold">Ejecución</Label>
@@ -420,8 +388,7 @@ export default function TareasTable({
               <TableRow>
                 <TableHead className="w-24">ID</TableHead>
                 <TableHead className="min-w-[250px]">Tarea</TableHead>
-                <TableHead className="w-[110px]">Fecha Inicio</TableHead>
-                <TableHead className="w-[110px]">Fecha Final</TableHead>
+                <TableHead className="min-w-[160px]">Meses programados</TableHead>
                 <TableHead className="w-[100px]">Ejecución</TableHead>
                 <TableHead className="w-[180px]">Acciones</TableHead>
               </TableRow>
@@ -431,12 +398,7 @@ export default function TareasTable({
                 <TableRow key={tarea.id}>
                   <TableCell className="font-medium">{getConsecutivo(index)}</TableCell>
                   <TableCell className="text-sm">{tarea.descripcion}</TableCell>
-                  <TableCell className="text-sm">
-                    {formatDate(tarea.fecha_inicio)}
-                  </TableCell>
-                  <TableCell className="text-sm">
-                    {formatDate(tarea.fecha_fin)}
-                  </TableCell>
+                  <TableCell className="text-sm">{textoMeses(tarea.meses)}</TableCell>
                   <TableCell className="text-center">
                     <Badge variant="default" className="text-xs">
                       {tarea.ejecucion?.toFixed(1) || '0.0'}%

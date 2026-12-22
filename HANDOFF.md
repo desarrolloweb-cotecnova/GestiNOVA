@@ -37,8 +37,8 @@ T1–T21) se ejecutan con el resultado esperado sobre PostgreSQL 16 local.
 | Inicio (mis tareas, vencimientos, ejecución por proceso) | `/panel` | ✅ Código listo |
 | Mis Tareas (registro de avances, Gantt, informes PDF) | `/panel/tareas` | ✅ Código listo (pantalla heredada de Medo, corregida, no rediseñada) |
 | Mapa de Procesos (personas y planes por eje/macroproceso/proceso) | `/panel/mapa-procesos` | ✅ Código listo |
-| Planes de Acción (Periodo → Proyecto → Estrategia → Actividad → Tarea, bloqueo) | `/panel/planeacion` | ✅ Código listo (heredada, corregida) — ⏳ proyectado por meses (`00012`) listo en la base de datos; falta que el formulario de tareas pida los meses |
-| Planes operativos (grupos de interés, SGC, riesgos — formato único) | `/panel/planes-operativos` | ⏳ Base de datos lista (`00011`) — ❌ falta el frontend (la ruta aún no existe) |
+| Planes de Acción (Periodo → Proyecto → Estrategia → Actividad → Tarea, bloqueo) | `/panel/planeacion` | ✅ Código listo (heredada, corregida) |
+| Planes Operativos (formato único por fuente, avance mensual) | `/panel/planes-operativos` | ✅ Código listo — requiere `00011`–`00013` en la base de datos |
 | Seguimiento (revisión de dirección, bloqueo de avances) | `/panel/seguimiento` | ✅ Código listo (heredada, corregida) |
 | Reportes (ejecución vs. proyectado, PDF y Excel) | `/panel/reportes` | ✅ Código listo (heredada, corregida) |
 | Configuración → Usuarios (activar, rol, proceso, reset 2FA, borrar) | `/panel/configuracion/usuarios` | ✅ Código listo — ⚠️ reset 2FA no cierra sesiones (§2) |
@@ -76,30 +76,25 @@ con datos reales): es el siguiente hito.
 - [ ] Decidir el dominio final (`gestinova.vercel.app` u otro) y ajustar Site
       URL / Redirect URLs de Supabase Auth.
 
-### Migraciones 00011, 00012 y 00013 (21–22 dic 2026)
-- [x] **Aplicadas en Supabase el 2026-12-22** (`npx supabase db push`) en el proyecto `gesti-nova`
-      (ref `xjeqfuyzauibttoijalx`, organización `gestinova`), junto con `00010`, que también faltaba.
-      `supabase migration list` muestra 00001–00013 aplicadas y la CLI quedó vinculada a ese proyecto.
-      Hay otro proyecto, `gestiNova` (ref `grmxzkhwxxmnvdenyarl`), al que apuntaba el `.env` local:
-      la cuenta de la CLI no tiene acceso (`403`) y **no** se le aplicó nada. Por verificar si es
-      un proyecto viejo que se puede eliminar.
-- [ ] Comprobar que `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` en Vercel y en el `.env` local
-      apunten a `xjeqfuyzauibttoijalx`.
+### Supabase: definir cuál es el proyecto real
+- [ ] **Hay dos proyectos con las migraciones `00001`–`00013` aplicadas** (2026-12-22):
+      `gesti-nova` (ref `xjeqfuyzauibttoijalx`, organización `gestinova`), aplicadas con la Supabase
+      CLI, y `GestiNOVA` (ref `grmxzkhwxxmnvdenyarl`), al que apuntaba el `.env` local, donde la
+      `00013` se aplicó con el conector de Supabase de Rectoría.
+- [ ] Comprobar a cuál apuntan `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` en Vercel, dejar todos los
+      entornos en ese proyecto y no eliminar el otro sin revisar antes sus datos.
 - Para otro entorno, en el SQL Editor: primero
       `supabase/sql_editor/1_verificar_migraciones.sql` (solo lectura, dice qué está aplicado) y luego
       `supabase/sql_editor/2_aplicar_00011_00012_00013.sql` (las tres en una transacción; idempotente).
       Si se aplican desde el SQL Editor, `supabase migration list` no las verá como aplicadas.
-- [ ] Frontend de planes operativos: listado por año, detalle `/panel/planes-operativos/:id` (el
-      enlace de las notificaciones ya apunta ahí), tareas, avances mensuales y resumen con
-      `get_resumen_planes_operativos`; consultas en `src/db/api.ts`; ítem en `navItems`.
-- [ ] Planes de acción: en la actividad, elegir si se mide con sus tareas o con un plan operativo del
-      mismo proceso y año (RPC `vincular_plan_operativo`, `00013`).
-- [ ] Planes de acción: selector de meses en el formulario de tareas (hoy solo envía fechas y los
-      meses se deducen) y mostrar `meses` en Gantt/Excel.
-- [ ] Pruebas de permisos en `supabase/tests/01_permisos.sql` para las reglas nuevas (solo el Rector
-      borra/bloquea planes operativos, plan bloqueado congelado, tope de 100 % por tarea, responsable
-      del plan no puede cambiar el proceso; `vincular_plan_operativo` solo para quien gestiona las tareas y
-      con plan del mismo proceso y año). Aún no escritas ni ejecutadas.
+
+### Planes Operativos
+- [x] Frontend, selector de meses en los planes de acción y pruebas de permisos (`supabase/tests/02` a `04`).
+- [x] Fase 2: cada actividad de un plan de acción elige si se mide con sus tareas o
+      con un plan operativo de su proceso y año (`00013`).
+- [ ] Probar con una cuenta real (Google): crear un plan operativo, vincularlo y revisar Reportes.
+- [ ] Valorar incluir las tareas operativas en Mis Tareas, Seguimiento y la alerta
+      diaria de vencimientos.
 
 ### Código / deuda técnica
 - [x] *(Corregido en `00009`.)* **`reset-user-mfa` llama a la RPC `admin_revoke_user_sessions`, que no
@@ -175,6 +170,9 @@ con datos reales): es el siguiente hito.
 | Un plan por proceso y año (`UNIQUE (proceso_id, año)`); el diálogo pide el proceso | En Medo el periodo se creaba siempre con el proceso del usuario. |
 | `mes`/`año` del avance derivados de `fecha_avance` en el servidor | `new Date('AAAA-MM-DD')` en UTC-5 movía el día 1 al mes anterior. |
 | Funciones de cálculo y reportes SECURITY INVOKER | En Medo eran SECURITY DEFINER ejecutables por `anon`. |
+| Planes operativos con un único formato; meses programados en lugar de fechas y columnas "X" | Los tres Excel (grupos de interés, SGC, riesgos) calculan lo mismo; el % esperado y el estado se deducen solos. |
+| % proyectado de los planes de acción por meses programados, no por días entre fechas | Pedido de Rectoría (2026-12): misma base que los planes operativos y comparable con la ejecución (mismas ponderaciones). |
+| Bloquear/eliminar planes operativos solo el rol `rector` (Admin General no) | Pedido expreso de Rectoría (2026-12). |
 | Soporte del avance = enlace externo (sin Storage) | El bucket `documentos` de Medo no existía; evita costos de almacenamiento. |
 | Notificaciones solo dentro de la app (sin correo) | No requiere Resend ni secretos adicionales; triggers + pg_cron. |
 | Sesión con tope absoluto de 8 h (no por inactividad) | Mismo valor que CampusNOVA, DocuNOVA, CrediNOVA y ParkiNOVA. |
