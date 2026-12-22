@@ -27,7 +27,7 @@ migraciones y documentación.
 Navegador (SPA React)
    │  supabase-js (anon key + JWT del usuario, flujo PKCE)
    ▼
-Supabase (proyecto propio — Project Ref: por verificar, ver HANDOFF.md §5)
+Supabase (proyecto `gesti-nova`, ref `xjeqfuyzauibttoijalx`, organización `gestinova`; ver HANDOFF.md)
    ├─ Postgres + RLS  ← toda la autorización real vive aquí (exige AAL2)
    ├─ Auth (solo Google OAuth @cotecnova.edu.co + MFA TOTP obligatorio)
    ├─ Realtime (solo la tabla `notificaciones`, para la campana)

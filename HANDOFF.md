@@ -77,11 +77,15 @@ con datos reales): es el siguiente hito.
       URL / Redirect URLs de Supabase Auth.
 
 ### Migraciones 00011, 00012 y 00013 (21–22 dic 2026)
-- [ ] **Aplicarlas en Supabase** (proyecto `gestiNova`, ref `grmxzkhwxxmnvdenyarl`), en orden y
-      **antes** de publicar el frontend que las usa. Intento del 2026-12-21 fallido: la cuenta con la
-      que está iniciada la Supabase CLI en el equipo solo ve CampusNOVA (`403` sobre gestiNova).
-      Opciones: `npx supabase login` con la cuenta dueña de gestiNova y luego
-      `npx supabase db push --remote`, o en el SQL Editor: primero
+- [x] **Aplicadas en Supabase el 2026-12-22** (`npx supabase db push`) en el proyecto `gesti-nova`
+      (ref `xjeqfuyzauibttoijalx`, organización `gestinova`), junto con `00010`, que también faltaba.
+      `supabase migration list` muestra 00001–00013 aplicadas y la CLI quedó vinculada a ese proyecto.
+      Hay otro proyecto, `gestiNova` (ref `grmxzkhwxxmnvdenyarl`), al que apuntaba el `.env` local:
+      la cuenta de la CLI no tiene acceso (`403`) y **no** se le aplicó nada. Por verificar si es
+      un proyecto viejo que se puede eliminar.
+- [ ] Comprobar que `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` en Vercel y en el `.env` local
+      apunten a `xjeqfuyzauibttoijalx`.
+- Para otro entorno, en el SQL Editor: primero
       `supabase/sql_editor/1_verificar_migraciones.sql` (solo lectura, dice qué está aplicado) y luego
       `supabase/sql_editor/2_aplicar_00011_00012_00013.sql` (las tres en una transacción; idempotente).
       Si se aplican desde el SQL Editor, `supabase migration list` no las verá como aplicadas.
