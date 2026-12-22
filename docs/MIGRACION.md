@@ -106,8 +106,8 @@ Las tres exigen que quien llama sea **Rector o Admin General**, activo y con dob
 1. **Authentication → Providers → Google**: activar y pegar Client ID / Secret.
 2. **Authentication → Providers → Email**: **desactivar** (solo Google).
 3. **Authentication → URL Configuration**:
-   - Site URL: `https://gestinova.vercel.app` (o el dominio final).
-   - Redirect URLs: `https://gestinova.vercel.app/auth/callback` y
+   - Site URL: `https://gestinova.cotecnova.edu.co`.
+   - Redirect URLs: `https://gestinova.cotecnova.edu.co/auth/callback` y
      `http://localhost:5173/auth/callback` (desarrollo).
 4. **Authentication → Multi-Factor**: habilitar **TOTP** (enroll + verify).
 
@@ -138,7 +138,7 @@ where email = 'rector@cotecnova.edu.co';
    - `VITE_SUPABASE_URL`
    - `VITE_SUPABASE_ANON_KEY`
    - Opcional: `CRON_SECRET` (protege `/api/keepalive`).
-3. **Deploy**. Si el dominio no es `gestinova.vercel.app`, actualiza las URLs del paso 5.2.
+3. **Deploy**. Si el dominio no es `gestinova.cotecnova.edu.co`, actualiza las URLs del paso 5.2.
 
 ## 8. Keepalive (que Supabase no pause el proyecto)
 
