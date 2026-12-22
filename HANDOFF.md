@@ -6,7 +6,7 @@ continuar el desarrollo desde la nueva cuenta de Claude
 **Actualización 22 de diciembre de 2026:** se añadieron las migraciones `00011`
 (planes operativos), `00012` (proyectado por meses programados) y `00013` (actividades
 medidas con un plan operativo); ver §1, §2, §3 y §5.4. Se añadió también el módulo
-**Evaluación de Desempeño** (`00014`), aún sin aplicar en Supabase.
+**Evaluación de Desempeño** (`00014`), ya aplicado en el proyecto `GestiNOVA` de Supabase.
 
 Arquitectura, comandos, esquema, roles y RLS: ver **[CLAUDE.md](CLAUDE.md)**.
 Guía de puesta en marcha paso a paso: **[docs/MIGRACION.md](docs/MIGRACION.md)**.
@@ -40,7 +40,7 @@ T1–T21) se ejecutan con el resultado esperado sobre PostgreSQL 16 local.
 | Mapa de Procesos (personas y planes por eje/macroproceso/proceso) | `/panel/mapa-procesos` | ✅ Código listo |
 | Planes de Acción (Periodo → Proyecto → Estrategia → Actividad → Tarea, bloqueo) | `/panel/planeacion` | ✅ Código listo (heredada, corregida) |
 | Planes Operativos (formato único por fuente, avance mensual) | `/panel/planes-operativos` | ✅ Código listo — requiere `00011`–`00013` en la base de datos |
-| Evaluación de Desempeño (compromisos, evaluación intermedia y final, actas PDF, Excel) | `/panel/desempeno` | ✅ Código listo y probado en local — ⏳ requiere aplicar `00014` |
+| Evaluación de Desempeño (compromisos, evaluación intermedia y final, actas PDF, Excel) | `/panel/desempeno` | ✅ Código listo y probado en local — `00014` aplicada (2026-12-22); ⏳ falta publicar el frontend |
 | Seguimiento (revisión de dirección, bloqueo de avances) | `/panel/seguimiento` | ✅ Código listo (heredada, corregida) |
 | Reportes (ejecución vs. proyectado, PDF y Excel) | `/panel/reportes` | ✅ Código listo (heredada, corregida) |
 | Configuración → Usuarios (activar, rol, proceso, reset 2FA, borrar) | `/panel/configuracion/usuarios` | ✅ Código listo — ⚠️ reset 2FA no cierra sesiones (§2) |
@@ -83,8 +83,9 @@ con datos reales): es el siguiente hito.
       `gesti-nova` (ref `xjeqfuyzauibttoijalx`, organización `gestinova`), aplicadas con la Supabase
       CLI, y `GestiNOVA` (ref `grmxzkhwxxmnvdenyarl`), al que apuntaba el `.env` local, donde la
       `00013` se aplicó con el conector de Supabase de Rectoría.
-- [ ] Comprobar a cuál apuntan `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` en Vercel, dejar todos los
-      entornos en ese proyecto y no eliminar el otro sin revisar antes sus datos.
+- [x] `https://gestinova.cotecnova.edu.co` usa `GestiNOVA` (`grmxzkhwxxmnvdenyarl`), comprobado el 2026-12-22
+      en el código publicado: **es el proyecto real**.
+- [ ] Dejar todos los entornos en ese proyecto y no eliminar `gesti-nova` sin revisar antes sus datos.
 - Para otro entorno, en el SQL Editor: primero
       `supabase/sql_editor/1_verificar_migraciones.sql` (solo lectura, dice qué está aplicado) y luego
       `supabase/sql_editor/2_aplicar_00011_00012_00013.sql` (las tres en una transacción; idempotente).
@@ -99,7 +100,9 @@ con datos reales): es el siguiente hito.
       diaria de vencimientos.
 
 ### Evaluación de Desempeño (uso en 2027)
-- [ ] Aplicar `00014` en el proyecto real de Supabase **antes** de publicar el frontend.
+- [x] `00014` aplicada en `GestiNOVA` (ref `grmxzkhwxxmnvdenyarl`) el 2026-12-22 con el conector de Supabase y
+      comparada con la base local de pruebas: idéntica. En `gesti-nova` no se aplicó.
+- [ ] Publicar el frontend (rama `claude/gifted-feynman-82xrwt` → `developer` → `main`).
 - [ ] Rector: activar **Talento Humano** a quien corresponda en Configuración → Usuarios.
 - [ ] Talento Humano: crear el periodo 2027 y agregar a los colaboradores con su jefe inmediato.
 - [ ] Probar un ciclo con cuentas reales de Google.

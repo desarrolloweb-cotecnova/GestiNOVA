@@ -27,7 +27,7 @@ migraciones y documentación.
 Navegador (SPA React)
    │  supabase-js (anon key + JWT del usuario, flujo PKCE)
    ▼
-Supabase (hay dos proyectos, `gesti-nova` y `GestiNOVA`; cuál es el real está por definir, ver HANDOFF.md)
+Supabase (proyecto real: `GestiNOVA`, ref `grmxzkhwxxmnvdenyarl`; `gesti-nova` no lo usa la app publicada, ver HANDOFF.md)
    ├─ Postgres + RLS  ← toda la autorización real vive aquí (exige AAL2)
    ├─ Auth (solo Google OAuth @cotecnova.edu.co + MFA TOTP obligatorio)
    ├─ Realtime (solo la tabla `notificaciones`, para la campana)
