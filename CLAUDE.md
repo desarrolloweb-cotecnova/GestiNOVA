@@ -27,7 +27,7 @@ migraciones y documentación.
 Navegador (SPA React)
    │  supabase-js (anon key + JWT del usuario, flujo PKCE)
    ▼
-Supabase (proyecto propio — Project Ref: por verificar, ver HANDOFF.md §5)
+Supabase (hay dos proyectos, `gesti-nova` y `GestiNOVA`; cuál es el real está por definir, ver HANDOFF.md)
    ├─ Postgres + RLS  ← toda la autorización real vive aquí (exige AAL2)
    ├─ Auth (solo Google OAuth @cotecnova.edu.co + MFA TOTP obligatorio)
    ├─ Realtime (solo la tabla `notificaciones`, para la campana)
@@ -86,7 +86,8 @@ src/
 ├── pages/panel/configuracion/      # Usuarios, Procesos (estructura organizacional), Monitoreo
 └── types/types.ts                  # UserRole, Profile y constantes de roles
 supabase/
-├── migrations/   # 00001…00012 — fuente de verdad del esquema (00001–00006 consolidadas; 00007+ incrementales e idempotentes)
+├── migrations/   # 00001…00013 — fuente de verdad del esquema (00001–00006 consolidadas; 00007+ incrementales e idempotentes)
+├── sql_editor/   # Scripts para pegar en el SQL Editor: verificar qué migraciones están aplicadas (solo lectura) y aplicar 00011–00013 en una transacción
 ├── functions/    # delete-user, reset-user-mfa, supabase-monitor (Deno)
 ├── tests/        # Pruebas de permisos sobre PostgreSQL local (stub de Supabase + casos T1–T21)
 └── config.toml   # Mínimo: confirmaciones de email/teléfono desactivadas (sin project_id)
@@ -368,7 +369,7 @@ Mis Tareas, Seguimiento ni en las alertas.
 | `puede_editar_tareas_operativas(plan)` | DEFINER | Quien gestiona el plan, si no está bloqueado. |
 | `puede_registrar_avance_operativo(tarea)` | DEFINER | Además, los responsables de la tarea; plan no bloqueado. |
 | `get_resumen_planes_operativos(p_año, p_mes=12)` | INVOKER | Por plan: total de tareas, cumplidas, atrasadas, % de ejecución y % esperado al corte (0 = el año no ha empezado). |
-| `generar_alertas_vencimiento()` | DEFINER | Crea notificaciones de tareas que vencen en ≤ 7 días con < 100 %. Sin EXECUTE para clientes; la ejecuta pg_cron. |
+| `generar_alertas_vencimiento()` | DEFINER | Crea notificaciones de tareas que vencen en ≤ 7 días con < 100 % (desde 00013, solo de actividades sin plan operativo vinculado). Sin EXECUTE para clientes; la ejecuta pg_cron. |
 | `monitor_get_db_size/table_sizes/active_connections/auth_users_count/storage_stats/buckets()` | DEFINER | Métricas; **solo `service_role`** (Edge Function `supabase-monitor`). |
 | `keepalive()` | INVOKER | Devuelve `true`; ejecutable por `anon` (keepalive externo). |
 
