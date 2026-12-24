@@ -40,7 +40,7 @@ T1–T21) se ejecutan con el resultado esperado sobre PostgreSQL 16 local.
 | Mapa de Procesos (personas y planes por eje/macroproceso/proceso) | `/panel/mapa-procesos` | ✅ Código listo |
 | Planes de Acción (Periodo → Proyecto → Estrategia → Actividad → Tarea, bloqueo) | `/panel/planeacion` | ✅ Código listo (heredada, corregida) |
 | Planes Operativos (formato único por fuente, avance mensual) | `/panel/planes-operativos` | ✅ Código listo — requiere `00011`–`00013` en la base de datos |
-| Evaluación de Desempeño (compromisos, evaluación intermedia y final, actas PDF, Excel) | `/panel/desempeno` | ✅ Código listo y probado en local — `00014` aplicada (2026-12-22); ⏳ falta publicar el frontend |
+| Desempeño (evaluación de desempeño: compromisos, evaluación intermedia y final, actas PDF, Excel) | `/panel/desempeno` | ✅ Código listo y probado en local — `00014` aplicada (2026-12-22); guía con pantallazos en `docs/DESEMPENO.md` |
 | Seguimiento (revisión de dirección, bloqueo de avances) | `/panel/seguimiento` | ✅ Código listo (heredada, corregida) |
 | Reportes (ejecución vs. proyectado, PDF y Excel) | `/panel/reportes` | ✅ Código listo (heredada, corregida) |
 | Configuración → Usuarios (activar, rol, proceso, reset 2FA, borrar) | `/panel/configuracion/usuarios` | ✅ Código listo — ⚠️ reset 2FA no cierra sesiones (§2) |
@@ -103,12 +103,12 @@ con datos reales): es el siguiente hito.
 ### Evaluación de Desempeño (uso en 2027)
 - [x] `00014` aplicada en `GestiNOVA` (ref `grmxzkhwxxmnvdenyarl`) el 2026-12-22 con el conector de Supabase y
       comparada con la base local de pruebas: idéntica. En `gesti-nova` no se aplicó.
-- [ ] Publicar el frontend (rama `claude/gifted-feynman-82xrwt` → `developer` → `main`).
+- [x] Frontend unido a `main` el 2026-12-22 (PR 17).
 - [ ] Rector: activar **Talento Humano** a quien corresponda en Configuración → Usuarios.
 - [ ] Talento Humano: crear el periodo 2027 y agregar a los colaboradores con su jefe inmediato.
 - [ ] Probar un ciclo con cuentas reales de Google.
-- [ ] Decidir si se impide que el Admin General asigne el rol Rector: hoy puede, y por esa vía llegaría a ver
-      las evaluaciones.
+- [x] El Admin General puede seguir asignando el rol Rector, aunque por esa vía llegaría a ver las
+      evaluaciones: decisión de dejarlo como está (2026-12-22).
 - [ ] Valorar recordatorios automáticos de las fechas límite (hoy solo se marcan como vencidas).
 
 ### Código / deuda técnica
