@@ -7,6 +7,8 @@ continuar el desarrollo desde la nueva cuenta de Claude
 (planes operativos), `00012` (proyectado por meses programados) y `00013` (actividades
 medidas con un plan operativo); ver §1, §2, §3 y §5.4. Se añadió también el módulo
 **Evaluación de Desempeño** (`00014`), ya aplicado en el proyecto `GestiNOVA` de Supabase.
+**Actualización 26 de diciembre de 2026:** módulo **Indicadores** (`00015`), que reemplaza a SIMEG; la
+migración **aún no está aplicada** en Supabase.
 
 Arquitectura, comandos, esquema, roles y RLS: ver **[CLAUDE.md](CLAUDE.md)**.
 Guía de puesta en marcha paso a paso: **[docs/MIGRACION.md](docs/MIGRACION.md)**.
@@ -41,6 +43,7 @@ T1–T21) se ejecutan con el resultado esperado sobre PostgreSQL 16 local.
 | Planes de Acción (Periodo → Proyecto → Estrategia → Actividad → Tarea, bloqueo) | `/panel/planeacion` | ✅ Código listo (heredada, corregida) |
 | Planes Operativos (formato único por fuente, avance mensual) | `/panel/planes-operativos` | ✅ Código listo — requiere `00011`–`00013` en la base de datos |
 | Evaluación de Desempeño (compromisos, evaluación intermedia y final, actas PDF, Excel) | `/panel/desempeno` | ✅ Código listo y probado en local — `00014` aplicada (2026-12-22); ⏳ falta publicar el frontend |
+| Indicadores (fichas, mediciones con análisis, semáforo, cierres, carga desde Excel/CSV) | `/panel/indicadores` | ✅ Código listo y probado en local — ⏳ falta aplicar `00015` y cargar los datos de SIMEG |
 | Seguimiento (revisión de dirección, bloqueo de avances) | `/panel/seguimiento` | ✅ Código listo (heredada, corregida) |
 | Reportes (ejecución vs. proyectado, PDF y Excel) | `/panel/reportes` | ✅ Código listo (heredada, corregida) |
 | Configuración → Usuarios (activar, rol, proceso, reset 2FA, borrar) | `/panel/configuracion/usuarios` | ✅ Código listo — ⚠️ reset 2FA no cierra sesiones (§2) |
@@ -111,7 +114,19 @@ con datos reales): es el siguiente hito.
       las evaluaciones.
 - [ ] Valorar recordatorios automáticos de las fechas límite (hoy solo se marcan como vencidas).
 
+### Indicadores (reemplazo de SIMEG)
+- [ ] Aplicar `00015` en `GestiNOVA` (ref `grmxzkhwxxmnvdenyarl`) **antes** de publicar el frontend.
+- [ ] Recibir la copia de la base de datos de SIMEG y convertir sus tablas al formato de la plantilla
+      (Indicadores → Importar), con los datos desde 2023. No subir la copia al repositorio.
+- [ ] Comparar los resultados cargados con SIMEG y luego cerrar los semestres históricos.
+- [ ] Revisar si SIMEG usa fórmulas distintas de las siete disponibles: el manual recibido llega a la página 13 de 21 y no
+      incluye Contenedores, Calendario, Estadística ni Configuración.
+- [ ] Valorar un recordatorio automático de los periodos sin registrar.
+
 ### Código / deuda técnica
+- [ ] `xlsx` 0.18.5 (la última en npm) tiene vulnerabilidades conocidas al **leer** archivos manipulados
+      (CVE-2023-30533, CVE-2024-22363). Importar indicadores es lo primero que lee archivos; solo lo usan los
+      administradores. La versión corregida se distribuye en `cdn.sheetjs.com`, no en npm.
 - [x] *(Corregido en `00009`.)* **`reset-user-mfa` llama a la RPC `admin_revoke_user_sessions`, que no
       existe en las migraciones de GestiNOVA** (el comentario del código cita
       "la migración 00033", que es de otro proyecto NOVA). Hoy el error se
@@ -201,6 +216,10 @@ con datos reales): es el siguiente hito.
 | Evaluación de desempeño: 60/20/20 con KPI, 80/20 sin KPI; jefe 80 % y autoevaluación 20 % (`00014`) | Decisión de Rectoría (2026-12). Los KPI solo aplican a jefes de área o de proceso y se pactan en cada evaluación. |
 | Evaluaciones visibles solo para el colaborador, su jefe inmediato, el líder del proceso, Talento Humano y el Rector | Decisión de Rectoría: son datos personales; el Admin General no las ve. |
 | Actas firmadas en la aplicación (con desacuerdo y solicitud de revisión) y PDF | Decisión de Rectoría; reemplaza el formato en papel del instructivo de 2023. |
+| Indicadores: una fila por periodo con datos, meta y análisis; sin fechas ni etiquetas digitadas (`00015`) | SIMEG repartía un registro en cuatro pestañas; el periodo sale de la frecuencia. |
+| Ficha: administradores y líder del proceso; datos y análisis: además, un responsable por indicador | Decisión de Rectoría (2026-12). |
+| Semáforo único 90 % / 70 %, con indicadores en los que menos es mejor; cumplimiento con tope de 100 % | Rangos y sentido, decisión de Rectoría (2026-12). El tope evita que superar una meta tape el atraso de otra en el promedio. |
+| Cierre por semestre, solo Rector y Admin General | Decisión de Rectoría: proteger la historia; el semestre sirve para todas las frecuencias. |
 
 ---
 
@@ -306,7 +325,8 @@ iniciar sesión en Supabase y Vercel con la cuenta del proyecto.
 | `supabase/migrations/00012_proyectado_por_meses.sql` | `meses` en `tareas_planeacion` y proyectado por meses programados |
 | `supabase/migrations/00013_actividades_plan_operativo.sql` | Actividad medida con un plan operativo (`plan_operativo_id`, `vincular_plan_operativo`) |
 | `supabase/migrations/00014_evaluacion_desempeno.sql` | Evaluación de desempeño: periodos, compromisos, KPI, potencialidades, evidencias, firmas y permisos |
-| `supabase/sql_editor/1_verificar_migraciones.sql` | Solo lectura: qué migraciones (00001–00014) y si `pg_cron` están en Supabase |
+| `supabase/migrations/00015_indicadores.sql` | Indicadores: fichas, mediciones, cierres, cálculo, carga desde archivo y permisos |
+| `supabase/sql_editor/1_verificar_migraciones.sql` | Solo lectura: qué migraciones (00001–00015) y si `pg_cron` están en Supabase |
 | `supabase/sql_editor/2_aplicar_00011_00012_00013.sql` | Las tres migraciones en una sola transacción, para el SQL Editor |
 | `supabase/tests/00_stub_supabase.sql` + `01_permisos.sql` | Simulación de Supabase y casos de permisos en PostgreSQL local |
 | `api/keepalive.js`, `.github/workflows/supabase-keepalive.yml` | Keepalive |

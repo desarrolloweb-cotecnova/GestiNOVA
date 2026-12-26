@@ -361,3 +361,61 @@ export interface CalculoDesempeno {
   resultado: number | null;
   nivel: NivelDesempeno | null;
 }
+
+// ---------------------------------------------------------------------------
+// Indicadores
+// ---------------------------------------------------------------------------
+
+export type FormulaIndicador = 'valor' | 'porcentaje' | 'razon' | 'variacion' | 'diferencia' | 'suma' | 'promedio';
+export type FrecuenciaIndicador = 'mensual' | 'bimestral' | 'trimestral' | 'cuatrimestral' | 'semestral' | 'anual';
+
+export interface Indicador {
+  id: string;
+  codigo: string;
+  proceso_id: string;
+  nombre: string;
+  descripcion: string | null;
+  proposito: string | null;
+  formula: FormulaIndicador;
+  /** Nombres de los datos, en el orden de la fórmula (el divisor es el segundo). */
+  variables: string[];
+  unidad: string;
+  /** mayor = mejor si sube; menor = mejor si baja. */
+  sentido: 'mayor' | 'menor';
+  frecuencia: FrecuenciaIndicador;
+  /** Meta de las mediciones nuevas; cada medición conserva la suya. */
+  meta: number;
+  responsable_id: string | null;
+  vigencia_inicio: string;
+  vigencia_fin: string | null;
+  activo: boolean;
+  proceso: { nombre: string };
+  responsable: { nombre_completo: string; email: string } | null;
+  mediciones: MedicionIndicador[];
+}
+
+/** Un periodo del indicador: datos, meta y análisis. */
+export interface MedicionIndicador {
+  id: string;
+  indicador_id: string;
+  año: number;
+  /** 1…n según la frecuencia (semestral: 1 y 2). */
+  periodo: number;
+  /** Semestre en que termina el periodo; con él se cierra. */
+  semestre: number;
+  valores: number[];
+  meta: number;
+  /** Resultado y cumplimiento los calcula la base de datos. */
+  resultado: number;
+  cumplimiento: number;
+  interpretacion: string | null;
+  observaciones: string | null;
+  acciones: string | null;
+  analista: string | null;
+  soporte: string | null;
+}
+
+export interface CierreIndicadores {
+  año: number;
+  semestre: number;
+}
