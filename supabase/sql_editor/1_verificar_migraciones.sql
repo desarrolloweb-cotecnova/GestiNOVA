@@ -28,7 +28,10 @@ WITH f AS (
   ('00014', 'Evaluación de desempeño', to_regclass('public.evaluaciones_desempeno') IS NOT NULL
      AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'perfiles_detalle' AND column_name = 'gestiona_desempeno')
      AND EXISTS (SELECT 1 FROM f WHERE nombre = 'accion_acta_desempeno')
-     AND coalesce(has_table_privilege('authenticated', to_regclass('public.evaluaciones_desempeno'), 'SELECT'), false))
+     AND coalesce(has_table_privilege('authenticated', to_regclass('public.evaluaciones_desempeno'), 'SELECT'), false)),
+  ('00015', 'Indicadores', to_regclass('public.cierres_indicadores') IS NOT NULL
+     AND EXISTS (SELECT 1 FROM f WHERE nombre = 'importar_indicadores')
+     AND coalesce(has_table_privilege('authenticated', to_regclass('public.mediciones_indicador'), 'INSERT'), false))
 )
 SELECT migracion, que_incluye, CASE WHEN aplicada THEN 'APLICADA' ELSE 'PENDIENTE' END AS estado
 FROM revisar

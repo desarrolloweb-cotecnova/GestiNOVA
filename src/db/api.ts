@@ -5,8 +5,8 @@ import { FunctionsHttpError } from '@supabase/supabase-js';
 import { textoMeses } from '@/lib/meses';
 import { supabase } from './supabase';
 import type {
-  AccionActa, AvanceOperativo, CalculoDesempeno, CompromisoDesempeno, ConceptoDesempeno,
-  EvaluacionCompleta, EvaluacionDesempeno, EvidenciaDesempeno, KpiDesempeno, Notificacion,
+  AccionActa, AvanceOperativo, CalculoDesempeno, CierreIndicadores, CompromisoDesempeno, ConceptoDesempeno,
+  EvaluacionCompleta, EvaluacionDesempeno, EvidenciaDesempeno, Indicador, KpiDesempeno, MedicionIndicador, Notificacion,
   PeriodoDesempeno, PlanOperativo, PotencialidadDesempeno, Profile, Proceso, ResumenPlanOperativo,
   TareaOperativa, TextosActaDesempeno, TipoPlanOperativo, UserRole,
 } from '@/types/types';
@@ -1752,4 +1752,114 @@ export const accionActaDesempeno = async (id: string, accion: AccionActa, coment
     p_evaluacion: id, p_accion: accion, p_comentario: comentario?.trim() || null, p_etapa: etapa ?? null,
   });
   if (error) throw error;
+};
+
+// ============================================
+// INDICADORES
+// ============================================
+
+const INDICADOR_SELECT =
+  '*, proceso:procesos(nombre), responsable:profiles!indicadores_responsable_id_fkey(nombre_completo, email), mediciones:mediciones_indicador(*)';
+const SIN_PERMISO_INDICADOR = 'No tienes permiso para modificar este indicador.';
+
+export type IndicadorInput = Omit<Indicador, 'id' | 'proceso' | 'responsable' | 'mediciones'>;
+export type MedicionInput = Pick<MedicionIndicador,
+  'indicador_id' | 'año' | 'periodo' | 'valores' | 'no_aplica' | 'meta' | 'interpretacion' | 'observaciones' | 'acciones' | 'soporte'>;
+
+const ordenarMediciones = (i: Indicador): Indicador => ({
+  ...i, mediciones: [...i.mediciones].sort((a, b) => a.año - b.año || a.periodo - b.periodo),
+});
+
+/** Rector, Admin General o líder de Gestión de Calidad: fichas, metas, responsables, importar y cierres. */
+export const esAdminIndicadores = async (): Promise<boolean> => {
+  const { data, error } = await supabase.rpc('es_admin_indicadores');
+  if (error) throw error;
+  return data === true;
+};
+
+/** Primer año con datos, para ofrecer toda la historia; null si aún no hay. */
+export const getPrimerAñoIndicadores = async (): Promise<number | null> => {
+  const { data, error } = await supabase.from('mediciones_indicador').select('año').order('año').limit(1);
+  if (error) throw error;
+  return (data as unknown as { año: number }[])[0]?.año ?? null;
+};
+
+/** Cambia el responsable de varios indicadores (null = dejarlos sin asignar). Devuelve cuántos cambiaron. */
+export const asignarIndicadores = async (ids: string[], responsableId: string | null): Promise<number> => {
+  const { data, error } = await supabase.rpc('asignar_indicadores', { p_ids: ids, p_responsable_id: responsableId });
+  if (error) throw error;
+  return data as number;
+};
+
+/** Todas las fichas, con las mediciones de unos años (o todas, para exportar). */
+export const getIndicadores = async (años?: number[]): Promise<Indicador[]> => {
+  let consulta = supabase.from('indicadores').select(INDICADOR_SELECT);
+  if (años) consulta = consulta.in('mediciones.año', años);
+  const { data, error } = await consulta.order('codigo');
+  if (error) throw error;
+  return ((data || []) as unknown as Indicador[]).map(ordenarMediciones);
+};
+
+export const getIndicador = async (id: string): Promise<Indicador | null> => {
+  const { data, error } = await supabase.from('indicadores').select(INDICADOR_SELECT).eq('id', id).maybeSingle();
+  if (error) throw error;
+  return data ? ordenarMediciones(data as unknown as Indicador) : null;
+};
+
+export const saveIndicador = async (id: string | null, indicador: IndicadorInput): Promise<string> => {
+  const tabla = supabase.from('indicadores');
+  const { data, error } = await (id ? tabla.update(indicador).eq('id', id) : tabla.insert(indicador)).select('id');
+  if (error) throw error.code === '23505' ? new Error('Ya existe un indicador con ese código.') : error;
+  exigirCambio(data, SIN_PERMISO_INDICADOR);
+  return (data as { id: string }[])[0].id;
+};
+
+export const deleteIndicador = async (id: string) => {
+  const { data, error } = await supabase.from('indicadores').delete().eq('id', id).select('id');
+  if (error) throw error;
+  exigirCambio(data, SIN_PERMISO_INDICADOR);
+};
+
+export const saveMedicionIndicador = async (id: string | null, medicion: MedicionInput) => {
+  const tabla = supabase.from('mediciones_indicador');
+  const { data, error } = await (id ? tabla.update(medicion).eq('id', id) : tabla.insert(medicion)).select('id');
+  if (error) {
+    throw error.code === '23505'
+      ? new Error('Otra persona ya registró este periodo. Recarga la página para verlo.')
+      : error;
+  }
+  exigirCambio(data, SIN_PERMISO_INDICADOR);
+};
+
+export const deleteMedicionIndicador = async (id: string) => {
+  const { data, error } = await supabase.from('mediciones_indicador').delete().eq('id', id).select('id');
+  if (error) throw error;
+  exigirCambio(data, SIN_PERMISO_INDICADOR);
+};
+
+export const getCierresIndicadores = async (): Promise<CierreIndicadores[]> => {
+  const { data, error } = await supabase.from('cierres_indicadores').select('año, semestre');
+  if (error) throw error;
+  return (data || []) as unknown as CierreIndicadores[];
+};
+
+/** Solo quien administra los indicadores. */
+export const setCierreIndicadores = async (año: number, semestre: number, cerrado: boolean) => {
+  const tabla = supabase.from('cierres_indicadores');
+  const { data, error } = await (cerrado
+    ? tabla.insert({ año, semestre })
+    : tabla.delete().eq('año', año).eq('semestre', semestre)).select('semestre');
+  if (error) throw error;
+  exigirCambio(data, 'Solo quien administra los indicadores puede cerrar o reabrir semestres.');
+};
+
+/** Carga masiva en una sola transacción: si una fila falla, no se guarda ninguna. */
+export const importarIndicadores = async (
+  indicadores: object[], mediciones: object[],
+): Promise<{ indicadores: number; mediciones: number }> => {
+  const { data, error } = await supabase.rpc('importar_indicadores', {
+    p_indicadores: indicadores, p_mediciones: mediciones,
+  });
+  if (error) throw error;
+  return data as { indicadores: number; mediciones: number };
 };

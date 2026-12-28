@@ -1,7 +1,7 @@
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import {
-  Award, BarChart3, CalendarCheck, ClipboardList, LayoutDashboard, ListChecks, LogOut, Menu,
+  Award, BarChart3, CalendarCheck, ClipboardList, Gauge, LayoutDashboard, ListChecks, LogOut, Menu,
   Network, Settings, ShieldCheck, Target, User,
 } from 'lucide-react';
 import { SessionExpiryNotice } from '@/components/common/SessionExpiryNotice';
@@ -43,6 +43,8 @@ const navItems: NavItem[] = [
   },
   // Visible para todos: cada quien ve solo lo que RLS le permite (00014).
   { label: 'Desempeño', path: '/panel/desempeno', icon: Award },
+  // Visible para todos: consulta general; registra el responsable de cada indicador.
+  { label: 'Indicadores', path: '/panel/indicadores', icon: Gauge },
   {
     label: 'Reportes', path: '/panel/reportes', icon: BarChart3,
     roles: ['rector', 'admin', 'admin_di', 'lider'],
@@ -64,6 +66,7 @@ const PAGE_TITLES: [string, string][] = [
   ['/panel/planeacion', 'Planes de Acción'],
   ['/panel/planes-operativos', 'Planes Operativos'],
   ['/panel/desempeno', 'Desempeño'],
+  ['/panel/indicadores', 'Indicadores'],
   ['/panel/seguimiento', 'Seguimiento'],
   ['/panel/reportes', 'Reportes de Desarrollo Institucional'],
   ['/panel/configuracion/usuarios', 'Gestión de Usuarios'],
