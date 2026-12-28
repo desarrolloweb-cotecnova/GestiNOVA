@@ -1764,16 +1764,37 @@ const SIN_PERMISO_INDICADOR = 'No tienes permiso para modificar este indicador.'
 
 export type IndicadorInput = Omit<Indicador, 'id' | 'proceso' | 'responsable' | 'mediciones'>;
 export type MedicionInput = Pick<MedicionIndicador,
-  'indicador_id' | 'año' | 'periodo' | 'valores' | 'meta' | 'interpretacion' | 'observaciones' | 'acciones' | 'soporte'>;
+  'indicador_id' | 'año' | 'periodo' | 'valores' | 'no_aplica' | 'meta' | 'interpretacion' | 'observaciones' | 'acciones' | 'soporte'>;
 
 const ordenarMediciones = (i: Indicador): Indicador => ({
   ...i, mediciones: [...i.mediciones].sort((a, b) => a.año - b.año || a.periodo - b.periodo),
 });
 
-/** Todas las fichas, con las mediciones de un año (o todas, para exportar). */
-export const getIndicadores = async (año?: number): Promise<Indicador[]> => {
+/** Rector, Admin General o líder de Gestión de Calidad: fichas, metas, responsables, importar y cierres. */
+export const esAdminIndicadores = async (): Promise<boolean> => {
+  const { data, error } = await supabase.rpc('es_admin_indicadores');
+  if (error) throw error;
+  return data === true;
+};
+
+/** Primer año con datos, para ofrecer toda la historia; null si aún no hay. */
+export const getPrimerAñoIndicadores = async (): Promise<number | null> => {
+  const { data, error } = await supabase.from('mediciones_indicador').select('año').order('año').limit(1);
+  if (error) throw error;
+  return (data as unknown as { año: number }[])[0]?.año ?? null;
+};
+
+/** Cambia el responsable de varios indicadores (null = dejarlos sin asignar). Devuelve cuántos cambiaron. */
+export const asignarIndicadores = async (ids: string[], responsableId: string | null): Promise<number> => {
+  const { data, error } = await supabase.rpc('asignar_indicadores', { p_ids: ids, p_responsable_id: responsableId });
+  if (error) throw error;
+  return data as number;
+};
+
+/** Todas las fichas, con las mediciones de unos años (o todas, para exportar). */
+export const getIndicadores = async (años?: number[]): Promise<Indicador[]> => {
   let consulta = supabase.from('indicadores').select(INDICADOR_SELECT);
-  if (año) consulta = consulta.eq('mediciones.año', año);
+  if (años) consulta = consulta.in('mediciones.año', años);
   const { data, error } = await consulta.order('codigo');
   if (error) throw error;
   return ((data || []) as unknown as Indicador[]).map(ordenarMediciones);
@@ -1796,7 +1817,7 @@ export const saveIndicador = async (id: string | null, indicador: IndicadorInput
 export const deleteIndicador = async (id: string) => {
   const { data, error } = await supabase.from('indicadores').delete().eq('id', id).select('id');
   if (error) throw error;
-  exigirCambio(data, 'No se eliminó: si ya tiene mediciones, solo puede hacerlo Rectoría o el Admin General.');
+  exigirCambio(data, SIN_PERMISO_INDICADOR);
 };
 
 export const saveMedicionIndicador = async (id: string | null, medicion: MedicionInput) => {
@@ -1822,14 +1843,14 @@ export const getCierresIndicadores = async (): Promise<CierreIndicadores[]> => {
   return (data || []) as unknown as CierreIndicadores[];
 };
 
-/** Solo Rector / Admin General. */
+/** Solo quien administra los indicadores. */
 export const setCierreIndicadores = async (año: number, semestre: number, cerrado: boolean) => {
   const tabla = supabase.from('cierres_indicadores');
   const { data, error } = await (cerrado
     ? tabla.insert({ año, semestre })
     : tabla.delete().eq('año', año).eq('semestre', semestre)).select('semestre');
   if (error) throw error;
-  exigirCambio(data, 'Solo Rectoría o el Admin General pueden cerrar o reabrir semestres.');
+  exigirCambio(data, 'Solo quien administra los indicadores puede cerrar o reabrir semestres.');
 };
 
 /** Carga masiva en una sola transacción: si una fila falla, no se guarda ninguna. */

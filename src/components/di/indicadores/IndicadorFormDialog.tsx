@@ -14,6 +14,7 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 
 const LETRAS = 'ABCDEF';
+const SIN_ASIGNAR = 'sin-asignar';
 
 export function IndicadorFormDialog({ indicador, conMediciones, año, onClose, onSaved }: {
   /** null = indicador nuevo. */
@@ -24,7 +25,7 @@ export function IndicadorFormDialog({ indicador, conMediciones, año, onClose, o
   onClose: () => void;
   onSaved: (id: string) => void;
 }) {
-  const { profile, isPlanner } = useAuth();
+  const { profile } = useAuth();
   const [procesos, setProcesos] = useState<Proceso[]>([]);
   const [personas, setPersonas] = useState<Profile[]>([]);
   const [guardando, setGuardando] = useState(false);
@@ -34,7 +35,7 @@ export function IndicadorFormDialog({ indicador, conMediciones, año, onClose, o
       return {
         codigo: '', proceso_id: profile?.proceso_id ?? '', nombre: '', descripcion: null, proposito: null,
         formula: 'porcentaje', variables: ['', ''], unidad: '%', sentido: 'mayor', frecuencia: 'semestral',
-        responsable_id: profile?.id ?? null, vigencia_inicio: `${año}-01-01`, vigencia_fin: null, activo: true,
+        responsable_id: null, vigencia_inicio: `${año}-01-01`, vigencia_fin: null, activo: true,
       };
     }
     const { id: _id, proceso: _p, responsable: _r, mediciones: _m, meta: _meta, ...ficha } = indicador;
@@ -64,8 +65,8 @@ export function IndicadorFormDialog({ indicador, conMediciones, año, onClose, o
 
   const guardar = async () => {
     const valorMeta = Number(meta);
-    if (!form.nombre.trim() || !form.proceso_id || !form.responsable_id) {
-      toast.error('Completa el nombre, el proceso y el responsable');
+    if (!form.nombre.trim() || !form.proceso_id) {
+      toast.error('Completa el nombre y el proceso');
       return;
     }
     if (form.variables.some(v => !v.trim())) { toast.error('Escribe el nombre de cada dato de la fórmula'); return; }
@@ -116,16 +117,19 @@ export function IndicadorFormDialog({ indicador, conMediciones, año, onClose, o
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="min-w-0 space-y-2">
               <Label htmlFor="in-proceso">Proceso</Label>
-              <Select value={form.proceso_id} onValueChange={v => setForm({ ...form, proceso_id: v })} disabled={!isPlanner}>
+              <Select value={form.proceso_id} onValueChange={v => setForm({ ...form, proceso_id: v })}>
                 <SelectTrigger id="in-proceso"><SelectValue placeholder="Elige el proceso" /></SelectTrigger>
                 <SelectContent>{procesos.map(p => <SelectItem key={p.id} value={p.id}>{p.nombre}</SelectItem>)}</SelectContent>
               </Select>
             </div>
             <div className="min-w-0 space-y-2">
               <Label htmlFor="in-responsable">Responsable de los datos y el análisis</Label>
-              <Select value={form.responsable_id ?? ''} onValueChange={v => setForm({ ...form, responsable_id: v })}>
+              <Select value={form.responsable_id ?? SIN_ASIGNAR} onValueChange={v => setForm({ ...form, responsable_id: v === SIN_ASIGNAR ? null : v })}>
                 <SelectTrigger id="in-responsable"><SelectValue placeholder="Elige a la persona" /></SelectTrigger>
-                <SelectContent>{personas.map(p => <SelectItem key={p.id} value={p.id}>{p.nombre_completo}</SelectItem>)}</SelectContent>
+                <SelectContent>
+                  <SelectItem value={SIN_ASIGNAR}>Sin asignar por ahora</SelectItem>
+                  {personas.map(p => <SelectItem key={p.id} value={p.id}>{p.nombre_completo}</SelectItem>)}
+                </SelectContent>
               </Select>
             </div>
           </div>

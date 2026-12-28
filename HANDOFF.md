@@ -8,7 +8,8 @@ continuar el desarrollo desde la nueva cuenta de Claude
 medidas con un plan operativo); ver §1, §2, §3 y §5.4. Se añadió también el módulo
 **Evaluación de Desempeño** (`00014`), ya aplicado en el proyecto `GestiNOVA` de Supabase.
 **Actualización 26 de diciembre de 2026:** módulo **Indicadores** (`00015`), que reemplaza a SIMEG; la
-migración **aún no está aplicada** en Supabase.
+migración **aún no está aplicada** en Supabase. El 28 de diciembre se rediseñó con las premisas de Rectoría: sin pestañas,
+administrado por Gestión de Calidad, asignación en bloque y periodos «No aplica».
 
 Arquitectura, comandos, esquema, roles y RLS: ver **[CLAUDE.md](CLAUDE.md)**.
 Guía de puesta en marcha paso a paso: **[docs/MIGRACION.md](docs/MIGRACION.md)**.
@@ -116,17 +117,18 @@ con datos reales): es el siguiente hito.
 
 ### Indicadores (reemplazo de SIMEG)
 - [ ] Aplicar `00015` en `GestiNOVA` (ref `grmxzkhwxxmnvdenyarl`) **antes** de publicar el frontend.
-- [ ] Recibir la copia de la base de datos de SIMEG y convertir sus tablas al formato de la plantilla
-      (Indicadores → Importar), con los datos desde 2023. No subir la copia al repositorio.
+- [x] Copia de SIMEG recibida y convertida al archivo de carga: 130 indicadores y 613 periodos (2022 a 2026). El archivo
+      y el libro de revisión los tiene Rectoría; ni la copia ni los archivos van al repositorio.
+- [ ] Crear la cuenta de quien lidera Gestión de Calidad (rol `lider` y ese proceso): con eso administra el módulo.
+- [ ] Cargar el archivo (Indicadores → ⋯ → Importar desde archivo) y asignar responsables en bloque: la carga llega sin ellos.
+- [ ] Resolver con Calidad las dudas del libro de revisión (metas, sentidos y datos por confirmar).
 - [ ] Comparar los resultados cargados con SIMEG y luego cerrar los semestres históricos.
-- [ ] Revisar si SIMEG usa fórmulas distintas de las siete disponibles: el manual recibido llega a la página 13 de 21 y no
-      incluye Contenedores, Calendario, Estadística ni Configuración.
 - [ ] Valorar un recordatorio automático de los periodos sin registrar.
 
 ### Código / deuda técnica
 - [ ] `xlsx` 0.18.5 (la última en npm) tiene vulnerabilidades conocidas al **leer** archivos manipulados
-      (CVE-2023-30533, CVE-2024-22363). Importar indicadores es lo primero que lee archivos; solo lo usan los
-      administradores. La versión corregida se distribuye en `cdn.sheetjs.com`, no en npm.
+      (CVE-2023-30533, CVE-2024-22363). Importar indicadores es lo primero que lee archivos; solo lo usa
+      quien administra el módulo. La versión corregida se distribuye en `cdn.sheetjs.com`, no en npm.
 - [x] *(Corregido en `00009`.)* **`reset-user-mfa` llama a la RPC `admin_revoke_user_sessions`, que no
       existe en las migraciones de GestiNOVA** (el comentario del código cita
       "la migración 00033", que es de otro proyecto NOVA). Hoy el error se
@@ -217,9 +219,10 @@ con datos reales): es el siguiente hito.
 | Evaluaciones visibles solo para el colaborador, su jefe inmediato, el líder del proceso, Talento Humano y el Rector | Decisión de Rectoría: son datos personales; el Admin General no las ve. |
 | Actas firmadas en la aplicación (con desacuerdo y solicitud de revisión) y PDF | Decisión de Rectoría; reemplaza el formato en papel del instructivo de 2023. |
 | Indicadores: una fila por periodo con datos, meta y análisis; sin fechas ni etiquetas digitadas (`00015`) | SIMEG repartía un registro en cuatro pestañas; el periodo sale de la frecuencia. |
-| Ficha: administradores y líder del proceso; datos y análisis: además, un responsable por indicador | Decisión de Rectoría (2026-12). |
+| Indicadores los administran Rector, Admin General y el líder de Gestión de Calidad; datos y análisis: además, el responsable y el líder del proceso | Decisión de Rectoría (2026-12-28). Se reconoce por una marca en `procesos`, porque los nombres se editan. |
+| Sin contenedores ni paneles; registro y asignación en bloque desde el listado, sin pestañas | Decisión de Rectoría (2026-12-28): SIMEG complicaba el cargue. |
 | Semáforo único 90 % / 70 %, con indicadores en los que menos es mejor; cumplimiento con tope de 100 % | Rangos y sentido, decisión de Rectoría (2026-12). El tope evita que superar una meta tape el atraso de otra en el promedio. |
-| Cierre por semestre, solo Rector y Admin General | Decisión de Rectoría: proteger la historia; el semestre sirve para todas las frecuencias. |
+| Cierre por semestre, solo quien administra los indicadores | Proteger la historia; el semestre sirve para todas las frecuencias. |
 
 ---
 

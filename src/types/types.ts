@@ -405,9 +405,11 @@ export interface MedicionIndicador {
   semestre: number;
   valores: number[];
   meta: number;
-  /** Resultado y cumplimiento los calcula la base de datos. */
-  resultado: number;
-  cumplimiento: number;
+  /** No hubo qué medir en el periodo: tiene análisis, pero no datos ni resultado. */
+  no_aplica: boolean;
+  /** Los calcula la base de datos; null si no aplica. */
+  resultado: number | null;
+  cumplimiento: number | null;
   interpretacion: string | null;
   observaciones: string | null;
   acciones: string | null;

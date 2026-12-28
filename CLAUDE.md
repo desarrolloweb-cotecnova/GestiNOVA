@@ -366,6 +366,11 @@ Reemplaza a SIMEG. La ficha y **una fila por periodo** con datos, meta, resultad
 | `mediciones_indicador` | `indicador_id` (CASCADE), `año`, `periodo` (1…n según la frecuencia), `semestre` (trigger), `valores numeric[]`, `meta` (propia de cada periodo), `resultado` y `cumplimiento` (**los calcula el trigger**), `interpretacion`, `observaciones`, `acciones`, `analista` (texto), `soporte` (`http(s)://`). **UNIQUE (`indicador_id`, `año`, `periodo`)**. |
 | `cierres_indicadores` | PK (`año`, `semestre`). La fila existe = semestre cerrado: nadie cambia sus mediciones, ni el Rector, hasta reabrirlo (borrar la fila). Un periodo pertenece al semestre en que termina. |
 
+- **Administran el módulo** (fichas, metas, asignar, importar, cierres) el Rector, el Admin General y el **líder de Gestión de
+  Calidad** (`es_admin_indicadores`), reconocido por la marca `procesos.administra_indicadores` y no por el nombre. El Admin DI y
+  los demás líderes no; el líder de un proceso sí registra datos y análisis de sus indicadores, igual que el responsable.
+- **No aplica** (`mediciones_indicador.no_aplica`): periodo sin nada que medir (total 0). Lleva análisis, no resultado, y no cuenta.
+- La pantalla no usa pestañas: se registra desde el listado (clic en el periodo) o desde «Te faltan N periodos».
 - **Cumplimiento** (tope 100): `mayor` = resultado ÷ meta; `menor` = meta ÷ resultado. Semáforo único: verde ≥ 90,
   amarillo ≥ 70, rojo < 70 (solo en `lib/indicadores.ts`). Las fórmulas se repiten en SQL y en `lib/indicadores.ts`:
   **si cambia una, cambiar la otra**.
@@ -427,8 +432,9 @@ Reemplaza a SIMEG. La ficha y **una fila por periodo** con datos, meta, resultad
 | `calcular_desempeno(id)` | INVOKER | (00014) Notas por componente, resultado y nivel. |
 | `accion_acta_desempeno(id, accion, comentario, etapa)` | DEFINER | (00014) Única vía para firmar y cambiar de etapa. |
 | `periodos_por_frecuencia`, `calcular_resultado_indicador(formula, valores[])`, `cumplimiento_indicador(sentido, meta, resultado)` | IMMUTABLE | (00015) Fórmulas de los indicadores. |
-| `gestiona_indicadores_de(proceso)`, `puede_registrar_medicion(indicador)` | INVOKER / DEFINER | (00015) Planeador o `lider` del proceso; la segunda añade al responsable. |
-| `importar_indicadores(p_indicadores, p_mediciones)` | INVOKER | (00015) Carga masiva en una transacción; solo planeadores. |
+| `es_admin_indicadores()`, `puede_registrar_medicion(indicador)` | INVOKER / DEFINER | (00015) Rector, Admin General o líder del proceso marcado con `administra_indicadores`; la segunda añade al responsable y al líder del proceso del indicador. |
+| `asignar_indicadores(ids[], responsable)` | DEFINER | (00015) Asigna en bloque (NULL = sin responsable) con un solo aviso; solo `es_admin_indicadores`. |
+| `importar_indicadores(p_indicadores, p_mediciones)` | INVOKER | (00015) Carga masiva en una transacción; solo `es_admin_indicadores`. |
 | `generar_alertas_vencimiento()` | DEFINER | Crea notificaciones de tareas que vencen en ≤ 7 días con < 100 % (desde 00013, solo de actividades sin plan operativo vinculado). Sin EXECUTE para clientes; la ejecuta pg_cron. |
 | `monitor_get_db_size/table_sizes/active_connections/auth_users_count/storage_stats/buckets()` | DEFINER | Métricas; **solo `service_role`** (Edge Function `supabase-monitor`). |
 | `keepalive()` | INVOKER | Devuelve `true`; ejecutable por `anon` (keepalive externo). |
@@ -458,7 +464,7 @@ Todas las RPC de cliente: `REVOKE … FROM PUBLIC, anon` + `GRANT … TO authent
 | `avances_operativos_validar` | `avances_operativos` | `avances_operativos_validar()` | No se cambia la tarea; `created_by` fijo; la suma de la tarea ≤ 100 %. |
 | `periodos_desempeno_proteger`, `evaluaciones_desempeno_proteger`, `desempeno_proteger_contenido`, `evidencias_desempeno_proteger` | tablas de desempeño | (funciones de 00014) | Qué se puede escribir según la persona, la etapa y el estado del acta. |
 | `indicadores_validar`, `indicadores_recalcular`, `indicadores_notificar` | `indicadores` | (funciones de 00015) | Código automático, qué se puede cambiar con mediciones, recálculo y aviso al responsable. |
-| `mediciones_indicador_validar` | `mediciones_indicador` | `mediciones_indicador_validar()` | Periodo válido, vigente e iniciado; semestre abierto; la meta solo la cambia quien gestiona la ficha; calcula resultado y cumplimiento. |
+| `mediciones_indicador_validar` | `mediciones_indicador` | `mediciones_indicador_validar()` | Periodo válido, vigente e iniciado; semestre abierto; la meta solo la cambia `es_admin_indicadores`; calcula resultado y cumplimiento. |
 | `tareas_notificar_asignacion` | `tareas_planeacion` | `notificar_tarea_asignada()` | Notifica a los responsables nuevos (no al que asigna). |
 | `seguimiento_updated_at` | `seguimiento_tareas` | `set_updated_at()` | `updated_at`. |
 | `seguimiento_derivar_periodo` | `seguimiento_tareas` | `seguimiento_derivar_periodo()` | `mes`/`año` = los de `fecha_avance` (corrige el desfase UTC-5 de Medo). |
@@ -496,6 +502,8 @@ Columna `profiles.role` (text con CHECK). Constantes en `src/types/types.ts`.
 
 Permiso adicional **Talento Humano** (`profiles.gestiona_desempeno`, compatible con cualquier rol): administra
 la Evaluación de Desempeño. Solo lo asigna el Rector, en *Configuración → Usuarios*.
+
+Administración de **Indicadores**: no es un rol ni un permiso; la tiene el `lider` del proceso Gestión de Calidad, además de Rector y Admin General.
 
 Menú por rol (UX, `AppLayout.tsx`): Inicio, Mapa de Procesos, Planes Operativos, Mis Tareas,
 Evaluación de Desempeño e Indicadores para todos; Planes de Acción y Reportes para `rector`, `admin`, `admin_di`, `lider`;
@@ -540,9 +548,9 @@ para `anon`: sin sesión no se lee nada (solo la RPC `keepalive()`).
 | `compromisos_`, `kpi_`, `potencialidades_desempeno` | quien ve la evaluación | `participa_en_evaluacion` (colaborador o jefe), con el acta en borrador | ídem; cada uno califica solo lo suyo (trigger) | ídem INSERT |
 | `evidencias_desempeno` | quien ve la evaluación | `participa_en_evaluacion` | — | ídem INSERT (con las reglas del trigger) |
 | `eventos_desempeno` | quien ve la evaluación | — (solo `accion_acta_desempeno`) | — | — |
-| `indicadores` | activo | `gestiona_indicadores_de` (planeador o líder del proceso) | ídem | ídem; con mediciones, solo acceso total |
-| `mediciones_indicador` | activo | `puede_registrar_medicion` (además, el responsable), con el semestre abierto | ídem | ídem |
-| `cierres_indicadores` | activo | acceso total | — | acceso total |
+| `indicadores` | activo | `es_admin_indicadores` | ídem | ídem |
+| `mediciones_indicador` | activo | `puede_registrar_medicion` (administra, es el responsable o lidera el proceso), con el semestre abierto | ídem | ídem |
+| `cierres_indicadores` | activo | `es_admin_indicadores` | — | ídem |
 
 Además de RLS, los triggers reservan campos: `role`/`activo`/`proceso_id`/`email`
 (perfil), `bloqueada` (planeación) y `revision_direccion`/`bloqueado`

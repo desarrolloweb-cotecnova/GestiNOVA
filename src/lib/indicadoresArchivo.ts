@@ -13,7 +13,7 @@ const serie = (prefijo: string) => Array.from({ length: MAX_DATOS }, (_, k) => `
 
 const COL_INDICADORES = ['codigo', 'proceso', 'nombre', 'descripcion', 'proposito', 'formula', ...serie('variable'),
   'unidad', 'sentido', 'frecuencia', 'meta', 'responsable_correo', 'vigencia_inicio', 'vigencia_fin', 'activo'];
-const COL_MEDICIONES = ['codigo', 'año', 'periodo', ...serie('valor'), 'meta', 'interpretacion', 'observaciones',
+const COL_MEDICIONES = ['codigo', 'año', 'periodo', ...serie('valor'), 'no_aplica', 'meta', 'interpretacion', 'observaciones',
   'acciones', 'responsable_analisis', 'soporte'];
 
 type Celda = string | number | boolean | null | undefined;
@@ -260,12 +260,17 @@ export async function leerArchivos(archivos: File[], datos: {
       if (!enVigencia(ficha, p.inicio, p.fin)) problemas.push(`${etiqueta} está fuera de la vigencia del indicador`);
       if (estaCerrado(datos.cierres, año, p.semestre)) problemas.push(`el semestre ${año}-${p.semestre} está cerrado`);
     }
+    const marca = normalizar(f.no_aplica);
+    if (!['', 'si', 'no', 'true', 'false', '1', '0', 'x'].includes(marca)) problemas.push('no_aplica debe ser sí o no');
+    const noAplica = ['si', 'true', '1', 'x'].includes(marca);
     const celdas = serie('valor').map(c => leerNumero(f[c]));
     const valores = celdas.slice(0, ficha.variables.length);
-    if (valores.some(v => v === null)) problemas.push(`faltan datos: el indicador usa ${ficha.variables.length}`);
+    if (noAplica) {
+      if (celdas.some(v => v !== null)) problemas.push('un periodo que no aplica no lleva datos');
+    } else if (valores.some(v => v === null)) problemas.push(`faltan datos: el indicador usa ${ficha.variables.length}`);
     else if (valores.some(v => Number.isNaN(v))) problemas.push('un dato no es un número claro (escribe 1234 o 4,48, sin punto de miles)');
-    else if (calcular(ficha.formula, valores as number[]) === null) problemas.push('el segundo dato es 0 y es el divisor de la fórmula');
-    if (celdas.slice(ficha.variables.length).some(v => v !== null)) problemas.push(`sobran datos: el indicador usa ${ficha.variables.length}`);
+    else if (calcular(ficha.formula, valores as number[]) === null) problemas.push('el segundo dato es 0 y es el divisor de la fórmula (si no hubo qué medir, escribe sí en no_aplica)');
+    if (!noAplica && celdas.slice(ficha.variables.length).some(v => v !== null)) problemas.push(`sobran datos: el indicador usa ${ficha.variables.length}`);
     const meta = leerNumero(f.meta);
     if (Number.isNaN(meta)) problemas.push(`la meta «${f.meta}» no es un número claro`);
     const soporte = texto(f.soporte);
@@ -276,7 +281,7 @@ export async function leerArchivos(archivos: File[], datos: {
       continue;
     }
     carga.mediciones.push({
-      fila, codigo, año, periodo, valores, meta, interpretacion: texto(f.interpretacion),
+      fila, codigo, año, periodo, valores: noAplica ? [] : valores, no_aplica: noAplica, meta, interpretacion: texto(f.interpretacion),
       observaciones: texto(f.observaciones), acciones: texto(f.acciones), analista: texto(f.responsable_analisis), soporte,
     });
   }
@@ -315,6 +320,7 @@ export const descargarPlantilla = (procesos: Proceso[]) => descargar('Plantilla_
     ['activo', 'sí o no. Vacío = sí.'],
     ['periodo', 'Número dentro del año: 1 o 2 en los semestrales, 1 a 4 en los trimestrales… También se acepta 2023-1 o 2024-II.'],
     ['valor_1 … valor_6', 'Los datos, no el resultado: GestiNOVA lo calcula. Decimales con coma o punto, sin separador de miles.'],
+    ['no_aplica', 'sí cuando en el periodo no hubo qué medir (total 0): deja los valores vacíos y explica por qué en interpretacion.'],
     ['CSV', 'También se aceptan dos archivos CSV, uno por hoja, con estos mismos encabezados.'],
     [], ['Procesos disponibles'], ...procesos.map(p => [p.nombre]),
   ]],
@@ -327,6 +333,6 @@ export const exportarIndicadores = (lista: Indicador[]) => descargar(`Indicadore
   // Las tres últimas son informativas: la carga las ignora.
   ['Mediciones', [[...COL_MEDICIONES, 'indicador', 'resultado', 'cumplimiento'], ...lista.flatMap(i => i.mediciones.map(m => [
     i.codigo, m.año, m.periodo, ...serie('').map((_, k) => (m.valores[k] === undefined ? null : Number(m.valores[k]))),
-    Number(m.meta), m.interpretacion, m.observaciones, m.acciones, m.analista, m.soporte,
-    i.nombre, Number(m.resultado), Number(m.cumplimiento)]))]],
+    m.no_aplica ? 'sí' : null, Number(m.meta), m.interpretacion, m.observaciones, m.acciones, m.analista, m.soporte,
+    i.nombre, m.resultado, m.cumplimiento]))]],
 ]);

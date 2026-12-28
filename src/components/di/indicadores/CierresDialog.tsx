@@ -1,4 +1,4 @@
-// Cerrar o reabrir semestres (Rector y Admin General).
+// Cerrar o reabrir semestres (solo quien administra los indicadores).
 import { useState } from 'react';
 import { Lock, Unlock } from 'lucide-react';
 import { toast } from 'sonner';
@@ -9,16 +9,13 @@ import type { CierreIndicadores } from '@/types/types';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
-/** Año desde el que se carga la historia de SIMEG. */
-export const PRIMER_AÑO = 2023;
-
-export function CierresDialog({ cierres, onClose, onChange }: {
-  cierres: CierreIndicadores[]; onClose: () => void; onChange: () => Promise<void>;
+export function CierresDialog({ cierres, primerAño, onClose, onChange }: {
+  cierres: CierreIndicadores[]; primerAño: number; onClose: () => void; onChange: () => Promise<void>;
 }) {
   const [ocupado, setOcupado] = useState(false);
   const hoy = getTodayInColombia();
   const semestres: { año: number; semestre: number }[] = [];
-  for (let año = Number(hoy.slice(0, 4)); año >= PRIMER_AÑO; año--) {
+  for (let año = Number(hoy.slice(0, 4)); año >= primerAño; año--) {
     if (hoy > `${año}-12-31`) semestres.push({ año, semestre: 2 });
     if (hoy > `${año}-06-30`) semestres.push({ año, semestre: 1 });
   }

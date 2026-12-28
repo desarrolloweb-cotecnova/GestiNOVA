@@ -10,9 +10,12 @@
 --   - El resultado y el cumplimiento los calcula la base de datos.
 --   - Cada medición guarda SU meta: cambiar la de la ficha no altera la historia.
 --   - `cierres_indicadores` congela un semestre completo (p. ej. 2023-1).
--- Permisos (decisión de Rectoría, 2026-12): la ficha, planeadores y el líder para
---   su proceso; datos y análisis, además, el responsable del indicador; cerrar y
---   reabrir semestres, Rector y Admin General. Consultar, todos.
+--   - Un periodo puede quedar en «No aplica» (p. ej. la proporción de accidentes
+--     mortales cuando no hubo accidentes): tiene análisis, pero no resultado.
+-- Permisos (decisión de Rectoría, 2026-12-28): administran el módulo (fichas,
+--   metas, responsables, importar, cierres) el Rector, el Admin General y el líder
+--   de Gestión de Calidad. Datos y análisis: además, el responsable del indicador
+--   y el líder de su proceso. Consultar, todos.
 -- Carga desde archivo: `importar_indicadores`, todo o nada, se puede repetir.
 -- Cómo ejecutarla: `npx supabase db push` o pegarla en el SQL Editor. Idempotente.
 --   Debe aplicarse ANTES de publicar el frontend que la usa.
@@ -62,6 +65,14 @@ $$;
 -- -----------------------------------------------------------------------------
 -- 2. Tablas
 -- -----------------------------------------------------------------------------
+-- El líder de este proceso administra los indicadores. Es una marca y no una
+-- comparación con el nombre, porque el nombre se edita en Configuración.
+ALTER TABLE public.procesos ADD COLUMN IF NOT EXISTS administra_indicadores boolean NOT NULL DEFAULT false;
+COMMENT ON COLUMN public.procesos.administra_indicadores IS 'El líder de este proceso administra el módulo Indicadores.';
+UPDATE public.procesos SET administra_indicadores = true
+WHERE nombre LIKE '% - Gestión de Calidad'
+  AND NOT EXISTS (SELECT 1 FROM public.procesos WHERE administra_indicadores);
+
 CREATE SEQUENCE IF NOT EXISTS public.indicadores_codigo_seq;
 
 CREATE TABLE IF NOT EXISTS public.indicadores (
@@ -104,8 +115,10 @@ CREATE TABLE IF NOT EXISTS public.mediciones_indicador (
   semestre       integer NOT NULL CHECK (semestre IN (1, 2)),
   valores        numeric[] NOT NULL,
   meta           numeric NOT NULL CHECK (meta NOT IN ('NaN', 'Infinity', '-Infinity')),
-  resultado      numeric NOT NULL,
-  cumplimiento   numeric NOT NULL,
+  -- «No aplica»: no hubo qué medir. Sin datos ni resultado; no cuenta en el semáforo.
+  no_aplica      boolean NOT NULL DEFAULT false,
+  resultado      numeric,
+  cumplimiento   numeric,
   interpretacion text,
   observaciones  text,
   acciones       text,
@@ -116,7 +129,8 @@ CREATE TABLE IF NOT EXISTS public.mediciones_indicador (
   created_by     uuid DEFAULT auth.uid() REFERENCES public.profiles(id) ON DELETE SET NULL,
   created_at     timestamptz NOT NULL DEFAULT now(),
   updated_at     timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (indicador_id, año, periodo)
+  UNIQUE (indicador_id, año, periodo),
+  CHECK (no_aplica = (resultado IS NULL) AND no_aplica = (cumplimiento IS NULL))
 );
 
 CREATE TABLE IF NOT EXISTS public.cierres_indicadores (
@@ -134,10 +148,11 @@ CREATE INDEX IF NOT EXISTS mediciones_indicador_año_idx ON public.mediciones_in
 -- -----------------------------------------------------------------------------
 -- 3. Autorización
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION public.gestiona_indicadores_de(p_proceso_id uuid)
+CREATE OR REPLACE FUNCTION public.es_admin_indicadores()
 RETURNS boolean LANGUAGE sql STABLE SET search_path = public AS $$
-  SELECT public.es_planeador()
-      OR (public.tiene_rol(ARRAY['lider']) AND coalesce(p_proceso_id = public.mi_proceso_id(), false));
+  SELECT public.es_acceso_total()
+      OR (public.tiene_rol(ARRAY['lider'])
+          AND EXISTS (SELECT 1 FROM public.procesos WHERE id = public.mi_proceso_id() AND administra_indicadores));
 $$;
 
 CREATE OR REPLACE FUNCTION public.puede_registrar_medicion(p_indicador_id uuid)
@@ -145,7 +160,9 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS
   SELECT public.usuario_activo() AND EXISTS (
     SELECT 1 FROM public.indicadores i
     WHERE i.id = p_indicador_id
-      AND (i.responsable_id = auth.uid() OR public.gestiona_indicadores_de(i.proceso_id))
+      AND (i.responsable_id = auth.uid()
+           OR public.es_admin_indicadores()
+           OR (public.tiene_rol(ARRAY['lider']) AND i.proceso_id = public.mi_proceso_id()))
   );
 $$;
 
@@ -269,7 +286,7 @@ BEGIN
     WHERE (TG_OP <> 'DELETE' AND (c.año, c.semestre) = (NEW.año, NEW.semestre))
        OR (TG_OP <> 'INSERT' AND (c.año, c.semestre) = (OLD.año, OLD.semestre))
   ) THEN
-    RAISE EXCEPTION 'El semestre está cerrado; Rectoría o el Admin General deben reabrirlo para cambiar sus datos';
+    RAISE EXCEPTION 'El semestre está cerrado; quien administra los indicadores debe reabrirlo para cambiar sus datos';
   END IF;
   IF TG_OP = 'DELETE' THEN
     RETURN OLD;
@@ -283,17 +300,19 @@ BEGIN
     NEW.semestre := OLD.semestre;
   END IF;
 
-  IF cardinality(NEW.valores) <> cardinality(ind.variables) OR array_position(NEW.valores, NULL) IS NOT NULL
+  IF NEW.no_aplica THEN
+    NEW.valores := '{}';
+  ELSIF cardinality(NEW.valores) <> cardinality(ind.variables) OR array_position(NEW.valores, NULL) IS NOT NULL
      OR NEW.valores && ARRAY['NaN', 'Infinity', '-Infinity']::numeric[] THEN
     RAISE EXCEPTION 'Escribe un número en cada uno de los % datos del indicador', cardinality(ind.variables);
   END IF;
 
-  -- La meta la fija quien gestiona la ficha: el responsable del dato no se la ajusta.
+  -- La meta la fija quien administra el módulo: quien registra el dato no se la ajusta.
   IF TG_OP = 'INSERT' THEN
-    IF NEW.meta IS NULL OR (auth.uid() IS NOT NULL AND NOT public.gestiona_indicadores_de(ind.proceso_id)) THEN
+    IF NEW.meta IS NULL OR (auth.uid() IS NOT NULL AND NOT public.es_admin_indicadores()) THEN
       NEW.meta := ind.meta;
     END IF;
-  ELSIF auth.uid() IS NOT NULL AND NOT public.gestiona_indicadores_de(ind.proceso_id) THEN
+  ELSIF auth.uid() IS NOT NULL AND NOT public.es_admin_indicadores() THEN
     NEW.meta := OLD.meta;
   END IF;
 
@@ -311,6 +330,11 @@ BEGIN
     END IF;
   END IF;
 
+  IF NEW.no_aplica THEN
+    NEW.resultado := NULL;
+    NEW.cumplimiento := NULL;
+    RETURN NEW;
+  END IF;
   NEW.resultado := public.calcular_resultado_indicador(ind.formula, NEW.valores);
   NEW.cumplimiento := public.cumplimiento_indicador(ind.sentido, NEW.meta, NEW.resultado);
   RETURN NEW;
@@ -343,8 +367,8 @@ DECLARE
   n_ind    integer := 0;
   n_med    integer := 0;
 BEGIN
-  IF NOT public.es_planeador() THEN
-    RAISE EXCEPTION 'Solo Rectoría y los administradores pueden importar indicadores';
+  IF NOT public.es_admin_indicadores() THEN
+    RAISE EXCEPTION 'Solo quien administra los indicadores puede importarlos';
   END IF;
   PERFORM set_config('gestinova.importando', '1', true);
 
@@ -374,13 +398,14 @@ BEGIN
       IF v_id IS NULL THEN
         RAISE EXCEPTION 'no existe un indicador con ese código';
       END IF;
-      INSERT INTO public.mediciones_indicador AS m (indicador_id, año, periodo, valores, meta,
+      INSERT INTO public.mediciones_indicador AS m (indicador_id, año, periodo, valores, no_aplica, meta,
         interpretacion, observaciones, acciones, analista, soporte)
       VALUES (v_id, (f->>'año')::integer, (f->>'periodo')::integer,
         ARRAY(SELECT v::numeric FROM jsonb_array_elements_text(f->'valores') WITH ORDINALITY AS t(v, n) ORDER BY n),
+        coalesce((f->>'no_aplica')::boolean, false),
         (f->>'meta')::numeric, f->>'interpretacion', f->>'observaciones', f->>'acciones', f->>'analista', f->>'soporte')
       ON CONFLICT (indicador_id, año, periodo) DO UPDATE SET
-        valores = EXCLUDED.valores, meta = coalesce((f->>'meta')::numeric, m.meta),
+        valores = EXCLUDED.valores, no_aplica = EXCLUDED.no_aplica, meta = coalesce((f->>'meta')::numeric, m.meta),
         interpretacion = coalesce(EXCLUDED.interpretacion, m.interpretacion),
         observaciones = coalesce(EXCLUDED.observaciones, m.observaciones),
         acciones = coalesce(EXCLUDED.acciones, m.acciones),
@@ -396,6 +421,38 @@ BEGIN
 END;
 $$;
 
+-- Asignar en bloque: un solo aviso a la persona, no uno por indicador.
+-- SECURITY DEFINER porque los clientes no pueden crear notificaciones.
+CREATE OR REPLACE FUNCTION public.asignar_indicadores(p_ids uuid[], p_responsable_id uuid)
+RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  n integer;
+BEGIN
+  IF NOT public.es_admin_indicadores() THEN
+    RAISE EXCEPTION 'Solo quien administra los indicadores puede asignarlos';
+  END IF;
+  IF p_responsable_id IS NOT NULL
+     AND NOT EXISTS (SELECT 1 FROM public.profiles WHERE id = p_responsable_id AND activo) THEN
+    RAISE EXCEPTION 'La persona no existe o su cuenta no está activa';
+  END IF;
+
+  PERFORM set_config('gestinova.importando', '1', true);
+  UPDATE public.indicadores SET responsable_id = p_responsable_id
+  WHERE id = ANY (p_ids) AND responsable_id IS DISTINCT FROM p_responsable_id;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  PERFORM set_config('gestinova.importando', '', true);
+
+  IF n > 0 AND p_responsable_id IS NOT NULL AND p_responsable_id <> auth.uid() THEN
+    INSERT INTO public.notificaciones (user_id, tipo, titulo, mensaje, link)
+    VALUES (p_responsable_id, 'indicador_asignado', 'Nuevos indicadores a tu cargo',
+            format('Te asignaron %s para registrar sus datos y su análisis.',
+                   CASE n WHEN 1 THEN '1 indicador' ELSE n || ' indicadores' END),
+            '/panel/indicadores');
+  END IF;
+  RETURN n;
+END;
+$$;
+
 -- -----------------------------------------------------------------------------
 -- 6. RLS
 -- -----------------------------------------------------------------------------
@@ -408,18 +465,15 @@ CREATE POLICY indicadores_select ON public.indicadores
   FOR SELECT TO authenticated USING (public.usuario_activo());
 DROP POLICY IF EXISTS indicadores_insert ON public.indicadores;
 CREATE POLICY indicadores_insert ON public.indicadores
-  FOR INSERT TO authenticated WITH CHECK (public.gestiona_indicadores_de(proceso_id));
+  FOR INSERT TO authenticated WITH CHECK (public.es_admin_indicadores());
 DROP POLICY IF EXISTS indicadores_update ON public.indicadores;
 CREATE POLICY indicadores_update ON public.indicadores
   FOR UPDATE TO authenticated
-  USING (public.gestiona_indicadores_de(proceso_id)) WITH CHECK (public.gestiona_indicadores_de(proceso_id));
--- Con mediciones solo lo elimina Rector/Admin General: se perdería la historia.
+  USING (public.es_admin_indicadores()) WITH CHECK (public.es_admin_indicadores());
 DROP POLICY IF EXISTS indicadores_delete ON public.indicadores;
 CREATE POLICY indicadores_delete ON public.indicadores
   FOR DELETE TO authenticated
-  USING (public.es_acceso_total()
-         OR (public.gestiona_indicadores_de(proceso_id)
-             AND NOT EXISTS (SELECT 1 FROM public.mediciones_indicador m WHERE m.indicador_id = indicadores.id)));
+  USING (public.es_admin_indicadores());
 
 DROP POLICY IF EXISTS mediciones_indicador_select ON public.mediciones_indicador;
 CREATE POLICY mediciones_indicador_select ON public.mediciones_indicador
@@ -441,10 +495,10 @@ CREATE POLICY cierres_indicadores_select ON public.cierres_indicadores
   FOR SELECT TO authenticated USING (public.usuario_activo());
 DROP POLICY IF EXISTS cierres_indicadores_insert ON public.cierres_indicadores;
 CREATE POLICY cierres_indicadores_insert ON public.cierres_indicadores
-  FOR INSERT TO authenticated WITH CHECK (public.es_acceso_total() AND cerrado_por = auth.uid());
+  FOR INSERT TO authenticated WITH CHECK (public.es_admin_indicadores() AND cerrado_por = auth.uid());
 DROP POLICY IF EXISTS cierres_indicadores_delete ON public.cierres_indicadores;
 CREATE POLICY cierres_indicadores_delete ON public.cierres_indicadores
-  FOR DELETE TO authenticated USING (public.es_acceso_total());
+  FOR DELETE TO authenticated USING (public.es_admin_indicadores());
 
 -- -----------------------------------------------------------------------------
 -- 7. Permisos
@@ -462,11 +516,11 @@ REVOKE EXECUTE ON FUNCTION public.indicadores_validar(), public.indicadores_reca
   FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.periodos_por_frecuencia(text),
   public.calcular_resultado_indicador(text, numeric[]), public.cumplimiento_indicador(text, numeric, numeric),
-  public.gestiona_indicadores_de(uuid), public.puede_registrar_medicion(uuid),
-  public.importar_indicadores(jsonb, jsonb)
+  public.es_admin_indicadores(), public.puede_registrar_medicion(uuid),
+  public.importar_indicadores(jsonb, jsonb), public.asignar_indicadores(uuid[], uuid)
   FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.periodos_por_frecuencia(text),
   public.calcular_resultado_indicador(text, numeric[]), public.cumplimiento_indicador(text, numeric, numeric),
-  public.gestiona_indicadores_de(uuid), public.puede_registrar_medicion(uuid),
-  public.importar_indicadores(jsonb, jsonb)
+  public.es_admin_indicadores(), public.puede_registrar_medicion(uuid),
+  public.importar_indicadores(jsonb, jsonb), public.asignar_indicadores(uuid[], uuid)
   TO authenticated, service_role;

@@ -8,13 +8,13 @@ export function GraficaIndicador({ indicador }: { indicador: Indicador }) {
   const { n } = FRECUENCIAS[frecuencia];
   const primera = mediciones[0];
   const ultima = mediciones[mediciones.length - 1];
-  // Serie continua: un periodo sin registrar se ve como un hueco, no se une.
+  // Serie continua: un periodo sin registrar o que no aplica se ve como un hueco, no se une.
   const datos: { periodo: string; Resultado: number | null; Meta: number | null }[] = [];
   for (let k = primera.año * n + primera.periodo - 1; k <= ultima.año * n + ultima.periodo - 1; k++) {
     const año = Math.floor(k / n);
     const periodo = (k % n) + 1;
     const m = mediciones.find(x => x.año === año && x.periodo === periodo);
-    datos.push({ periodo: etiquetaPeriodo(frecuencia, año, periodo), Resultado: m ? Number(m.resultado) : null, Meta: m ? Number(m.meta) : null });
+    datos.push({ periodo: etiquetaPeriodo(frecuencia, año, periodo), Resultado: m && m.resultado !== null ? Number(m.resultado) : null, Meta: m ? Number(m.meta) : null });
   }
   return (
     <div>

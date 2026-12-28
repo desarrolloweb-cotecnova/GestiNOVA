@@ -1,6 +1,6 @@
 import { getTodayInColombia } from '@/lib/dateUtils';
 import { MESES } from '@/lib/meses';
-import type { CierreIndicadores, FormulaIndicador, FrecuenciaIndicador, Indicador, MedicionIndicador } from '@/types/types';
+import type { CierreIndicadores, FormulaIndicador, FrecuenciaIndicador, Indicador, MedicionIndicador, Profile } from '@/types/types';
 
 // `calcular` y `cumplimiento` repiten las fórmulas de 00015 para la vista previa
 // del formulario; lo que se guarda lo calcula la base de datos. Si cambia una,
@@ -109,6 +109,10 @@ export const enVigencia = (i: Ficha, inicio: string, fin: string) =>
 
 export const estaCerrado = (cierres: CierreIndicadores[], año: number, semestre: number) =>
   cierres.some(c => c.año === año && c.semestre === semestre);
+
+/** Quién registra datos: administra el módulo, es el responsable o lidera el proceso (igual que `puede_registrar_medicion`). */
+export const puedeRegistrar = (i: Indicador, perfil: Profile | null, administra: boolean) =>
+  !!perfil && (administra || i.responsable_id === perfil.id || (perfil.role === 'lider' && perfil.proceso_id === i.proceso_id));
 
 /** Periodos del indicador en un año que están dentro de su vigencia (o ya medidos). */
 export function periodosDelAño(i: Indicador, año: number, cierres: CierreIndicadores[]): PeriodoIndicador[] {

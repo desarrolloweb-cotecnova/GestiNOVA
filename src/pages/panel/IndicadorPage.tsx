@@ -3,14 +3,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ExternalLink, Lock, Pencil, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { deleteMedicionIndicador, getCierresIndicadores, getIndicador } from '@/db/api';
+import { deleteMedicionIndicador, esAdminIndicadores, getCierresIndicadores, getIndicador } from '@/db/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { formatDate, getTodayInColombia } from '@/lib/dateUtils';
 import {
-  FORMULAS, FRECUENCIAS, conUnidad, etiquetaPeriodo, num, periodosDelAño, textoMeta, type PeriodoIndicador,
+  FORMULAS, FRECUENCIAS, conUnidad, etiquetaPeriodo, num, periodosDelAño, puedeRegistrar, textoMeta, type PeriodoIndicador,
 } from '@/lib/indicadores';
 import type { CierreIndicadores, Indicador } from '@/types/types';
-import { PRIMER_AÑO } from '@/components/di/indicadores/CierresDialog';
 import { GraficaIndicador } from '@/components/di/indicadores/GraficaIndicador';
 import { IndicadorFormDialog } from '@/components/di/indicadores/IndicadorFormDialog';
 import { MedicionDialog } from '@/components/di/indicadores/MedicionDialog';
@@ -32,18 +31,20 @@ function Dato({ titulo, valor }: { titulo: string; valor: string | null }) {
 
 export default function IndicadorPage() {
   const { indicadorId = '' } = useParams();
-  const { profile, isPlanner } = useAuth();
+  const { profile } = useAuth();
+  const [gestiona, setGestiona] = useState(false);
   const añoActual = Number(getTodayInColombia().slice(0, 4));
   const [indicador, setIndicador] = useState<Indicador | null>(null);
   const [cierres, setCierres] = useState<CierreIndicadores[]>([]);
   const [cargando, setCargando] = useState(true);
-  const [añoElegido, setAño] = useState<number | null>(null);
+  const [añoElegido, setAño] = useState<string | null>(null);
   const [editando, setEditando] = useState(false);
   const [registro, setRegistro] = useState<PeriodoIndicador | null>(null);
 
   const cargar = useCallback(async () => {
     try {
-      const [i, c] = await Promise.all([getIndicador(indicadorId), getCierresIndicadores()]);
+      const [i, c, a] = await Promise.all([getIndicador(indicadorId), getCierresIndicadores(), esAdminIndicadores()]);
+      setGestiona(a);
       setIndicador(i);
       setCierres(c);
     } catch (e) {
@@ -65,12 +66,14 @@ export default function IndicadorPage() {
   if (!indicador) return <div className="space-y-4">{volver}<p className="text-sm text-muted-foreground">Este indicador no existe o fue eliminado.</p></div>;
 
   const i = indicador;
-  const gestiona = isPlanner || (profile?.role === 'lider' && profile.proceso_id === i.proceso_id);
-  const registra = gestiona || (!!profile && i.responsable_id === profile.id);
-  const primerAño = Math.min(PRIMER_AÑO, ...i.mediciones.map(m => m.año));
+  const registra = puedeRegistrar(i, profile, gestiona);
+  const primerAño = Math.min(añoActual, i.mediciones[0]?.año ?? Number(i.vigencia_inicio.slice(0, 4)));
   const años = Array.from({ length: añoActual - primerAño + 1 }, (_, k) => añoActual - k);
-  const año = añoElegido ?? añoActual;
-  const periodos = periodosDelAño(i, año, cierres).reverse();
+  // Toda la historia a la vista cuando cabe; las frecuencias cortas abren en el año actual.
+  const año = añoElegido ?? (FRECUENCIAS[i.frecuencia].n <= 2 ? 'todos' : String(añoActual));
+  const periodos = (año === 'todos' ? años : [Number(año)])
+    .flatMap(a => periodosDelAño(i, a, cierres).reverse())
+    .filter(p => año !== 'todos' || p.medicion || (i.activo && p.iniciado));
 
   const borrar = async (p: PeriodoIndicador) => {
     const etiqueta = etiquetaPeriodo(i.frecuencia, p.año, p.periodo);
@@ -125,13 +128,16 @@ export default function IndicadorPage() {
         <CardContent className="p-0">
           <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
             <h3 className="font-semibold">Datos y análisis</h3>
-            <Select value={String(año)} onValueChange={v => setAño(Number(v))}>
-              <SelectTrigger className="w-24" aria-label="Año"><SelectValue /></SelectTrigger>
-              <SelectContent>{años.map(a => <SelectItem key={a} value={String(a)}>{a}</SelectItem>)}</SelectContent>
+            <Select value={año} onValueChange={setAño}>
+              <SelectTrigger className="w-40" aria-label="Año"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Todos los años</SelectItem>
+                {años.map(a => <SelectItem key={a} value={String(a)}>{a}</SelectItem>)}
+              </SelectContent>
             </Select>
           </div>
           {periodos.length === 0 ? (
-            <p className="py-10 text-center text-sm text-muted-foreground">El indicador no estaba vigente en {año}.</p>
+            <p className="py-10 text-center text-sm text-muted-foreground">El indicador no estaba vigente en ese año.</p>
           ) : (
             <ul className="divide-y">
               {periodos.map(p => {
@@ -139,20 +145,22 @@ export default function IndicadorPage() {
                 const etiqueta = etiquetaPeriodo(i.frecuencia, p.año, p.periodo);
                 const editable = registra && p.iniciado && !p.cerrado && (i.activo || !!m);
                 return (
-                  <li key={p.periodo} className="space-y-3 px-4 py-4">
+                  <li key={`${p.año}-${p.periodo}`} className="space-y-3 px-4 py-4">
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                       <span className="w-20 font-semibold tabular-nums">{etiqueta}</span>
                       {m ? (
                         <>
-                          <span className="text-sm tabular-nums">
-                            <strong className="text-base">{conUnidad(m.resultado, i.unidad)}</strong>
-                            <span className="text-muted-foreground"> · Meta {textoMeta(i.sentido, m.meta, i.unidad)}</span>
-                          </span>
+                          {m.resultado !== null && (
+                            <span className="text-sm tabular-nums">
+                              <strong className="text-base">{conUnidad(m.resultado, i.unidad)}</strong>
+                              <span className="text-muted-foreground"> · Meta {textoMeta(i.sentido, m.meta, i.unidad)}</span>
+                            </span>
+                          )}
                           <SemaforoBadge cumplimiento={m.cumplimiento} />
                         </>
                       ) : (
                         <span className={p.pendiente ? 'text-sm font-medium text-secondary' : 'text-sm text-muted-foreground'}>
-                          {p.pendiente ? 'Sin registrar' : p.cerrado ? 'Sin datos' : p.iniciado ? 'En curso' : 'Aún no comienza'}
+                          {p.pendiente ? 'Sin registrar' : p.cerrado || !i.activo ? 'Sin datos' : p.iniciado ? 'En curso' : 'Aún no comienza'}
                         </span>
                       )}
                       {p.cerrado && <span className="flex items-center gap-1 text-xs text-muted-foreground"><Lock className="h-3.5 w-3.5" /> Cerrado</span>}
@@ -172,7 +180,7 @@ export default function IndicadorPage() {
                     </div>
                     {m && (
                       <dl className="grid gap-3 sm:grid-cols-2 sm:pl-24">
-                        {i.formula !== 'valor' && i.variables.map((v, k) => <Dato key={v + k} titulo={v} valor={num(m.valores[k])} />)}
+                        {i.formula !== 'valor' && !m.no_aplica && i.variables.map((v, k) => <Dato key={v + k} titulo={v} valor={num(m.valores[k])} />)}
                         <Dato titulo={m.analista ? `Interpretación (${m.analista})` : 'Interpretación'} valor={m.interpretacion ?? 'Sin análisis'} />
                         <Dato titulo="Acciones a tomar" valor={m.acciones} />
                         <Dato titulo="Observaciones" valor={m.observaciones} />
@@ -192,7 +200,7 @@ export default function IndicadorPage() {
       </Card>
 
       {editando && (
-        <IndicadorFormDialog indicador={i} conMediciones={i.mediciones.length > 0} año={año} onClose={() => setEditando(false)}
+        <IndicadorFormDialog indicador={i} conMediciones={i.mediciones.length > 0} año={añoActual} onClose={() => setEditando(false)}
           onSaved={() => { setEditando(false); void cargar(); }} />
       )}
       {registro && (
