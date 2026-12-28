@@ -94,6 +94,7 @@ supabase/
 api/keepalive.js  # Función de Vercel (Vercel Cron) que llama a rpc/keepalive
 .github/workflows/supabase-keepalive.yml  # Respaldo del keepalive cada 2 días
 docs/
+├── DESEMPENO.md         # Recorrido del módulo Desempeño con pantallazos (img/desempeno/, datos ficticios)
 ├── MIGRACION.md         # Puesta en marcha paso a paso (Supabase, Google, Vercel, keepalive)
 └── REVISION_CODIGO.md   # Hallazgos de la revisión del código de Medo.dev y cómo se corrigieron
 public/           # Logo oficial (Logo_GestiNOVA_Color.svg), logosímbolo (Logosimbolo_GestiNOVA_Color.svg), iconos (favicon.svg/.ico, apple-touch-icon.png), _Verde.svg PROVISIONAL e imágenes
@@ -326,6 +327,8 @@ plan vinculado no se puede eliminar ni cambiar de proceso o año. Las tareas ope
 Mis Tareas, Seguimiento ni en las alertas.
 
 ### Evaluación de desempeño (00014)
+En la interfaz el módulo se llama **Desempeño**. Recorrido con pantallazos: [docs/DESEMPENO.md](docs/DESEMPENO.md).
+
 Ciclo anual por colaborador en tres etapas, cada una con un acta que se firma en la aplicación:
 **1** compromisos → **2** evaluación intermedia → **3** evaluación final. Estados del acta: `borrador` →
 `por_aceptar` (firmó el jefe) → `cerrada` (firmó el colaborador); la final admite además `en_revision`.
@@ -472,7 +475,7 @@ Permiso adicional **Talento Humano** (`profiles.gestiona_desempeno`, compatible 
 la Evaluación de Desempeño. Solo lo asigna el Rector, en *Configuración → Usuarios*.
 
 Menú por rol (UX, `AppLayout.tsx`): Inicio, Mapa de Procesos, Planes Operativos, Mis Tareas y
-Evaluación de Desempeño para todos; Planes de Acción y Reportes para `rector`, `admin`, `admin_di`, `lider`;
+Desempeño (después de Seguimiento) para todos; Planes de Acción y Reportes para `rector`, `admin`, `admin_di`, `lider`;
 Seguimiento y Configuración solo para `rector`, `admin`.
 
 Reglas de cuenta:
