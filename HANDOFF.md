@@ -8,7 +8,7 @@ continuar el desarrollo desde la nueva cuenta de Claude
 medidas con un plan operativo); ver §1, §2, §3 y §5.4. Se añadió también el módulo
 **Evaluación de Desempeño** (`00014`), ya aplicado en el proyecto `GestiNOVA` de Supabase.
 **Actualización 26 de diciembre de 2026:** módulo **Indicadores** (`00015`), que reemplaza a SIMEG; la
-migración **aún no está aplicada** en Supabase. El 28 de diciembre se rediseñó con las premisas de Rectoría: sin pestañas,
+migración está aplicada en Supabase desde el 28 de diciembre. Ese día se rediseñó con las premisas de Rectoría: sin pestañas,
 administrado por Gestión de Calidad, asignación en bloque y periodos «No aplica».
 
 Arquitectura, comandos, esquema, roles y RLS: ver **[CLAUDE.md](CLAUDE.md)**.
@@ -43,8 +43,8 @@ T1–T21) se ejecutan con el resultado esperado sobre PostgreSQL 16 local.
 | Mapa de Procesos (personas y planes por eje/macroproceso/proceso) | `/panel/mapa-procesos` | ✅ Código listo |
 | Planes de Acción (Periodo → Proyecto → Estrategia → Actividad → Tarea, bloqueo) | `/panel/planeacion` | ✅ Código listo (heredada, corregida) |
 | Planes Operativos (formato único por fuente, avance mensual) | `/panel/planes-operativos` | ✅ Código listo — requiere `00011`–`00013` en la base de datos |
-| Evaluación de Desempeño (compromisos, evaluación intermedia y final, actas PDF, Excel) | `/panel/desempeno` | ✅ Código listo y probado en local — `00014` aplicada (2026-12-22); ⏳ falta publicar el frontend |
-| Indicadores (fichas, mediciones con análisis, semáforo, cierres, carga desde Excel/CSV) | `/panel/indicadores` | ✅ Código listo y probado en local — ⏳ falta aplicar `00015` y cargar los datos de SIMEG |
+| Desempeño (evaluación de desempeño: compromisos, evaluación intermedia y final, actas PDF, Excel) | `/panel/desempeno` | ✅ Código listo y probado en local — `00014` aplicada (2026-12-22); guía con pantallazos en `docs/DESEMPENO.md` |
+| Indicadores (fichas, mediciones con análisis, semáforo, cierres, carga desde Excel/CSV) | `/panel/indicadores` | ✅ Código listo y probado en local — `00015` aplicada (2026-12-28); ⏳ falta publicar el frontend y cargar los datos de SIMEG |
 | Seguimiento (revisión de dirección, bloqueo de avances) | `/panel/seguimiento` | ✅ Código listo (heredada, corregida) |
 | Reportes (ejecución vs. proyectado, PDF y Excel) | `/panel/reportes` | ✅ Código listo (heredada, corregida) |
 | Configuración → Usuarios (activar, rol, proceso, reset 2FA, borrar) | `/panel/configuracion/usuarios` | ✅ Código listo — ⚠️ reset 2FA no cierra sesiones (§2) |
@@ -107,16 +107,16 @@ con datos reales): es el siguiente hito.
 ### Evaluación de Desempeño (uso en 2027)
 - [x] `00014` aplicada en `GestiNOVA` (ref `grmxzkhwxxmnvdenyarl`) el 2026-12-22 con el conector de Supabase y
       comparada con la base local de pruebas: idéntica. En `gesti-nova` no se aplicó.
-- [ ] Publicar el frontend (rama `claude/gifted-feynman-82xrwt` → `developer` → `main`).
+- [x] Frontend unido a `main` el 2026-12-22 (PR 17).
 - [ ] Rector: activar **Talento Humano** a quien corresponda en Configuración → Usuarios.
 - [ ] Talento Humano: crear el periodo 2027 y agregar a los colaboradores con su jefe inmediato.
 - [ ] Probar un ciclo con cuentas reales de Google.
-- [ ] Decidir si se impide que el Admin General asigne el rol Rector: hoy puede, y por esa vía llegaría a ver
-      las evaluaciones.
+- [x] El Admin General puede seguir asignando el rol Rector, aunque por esa vía llegaría a ver las
+      evaluaciones: decisión de dejarlo como está (2026-12-22).
 - [ ] Valorar recordatorios automáticos de las fechas límite (hoy solo se marcan como vencidas).
 
 ### Indicadores (reemplazo de SIMEG)
-- [ ] Aplicar `00015` en `GestiNOVA` (ref `grmxzkhwxxmnvdenyarl`) **antes** de publicar el frontend.
+- [x] `00015` aplicada en `GestiNOVA` (ref `grmxzkhwxxmnvdenyarl`) el 2026-12-28.
 - [x] Copia de SIMEG recibida y convertida al archivo de carga: 130 indicadores y 613 periodos (2022 a 2026). El archivo
       y el libro de revisión los tiene Rectoría; ni la copia ni los archivos van al repositorio.
 - [ ] Crear la cuenta de quien lidera Gestión de Calidad (rol `lider` y ese proceso): con eso administra el módulo.

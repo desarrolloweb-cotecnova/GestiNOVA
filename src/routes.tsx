@@ -48,7 +48,7 @@ export const panelRoutes: RouteConfig[] = [
   { name: 'Planes Operativos', path: '/panel/planes-operativos', element: <PlanesOperativosPage /> },
   { name: 'Plan Operativo', path: '/panel/planes-operativos/:planId', element: <PlanOperativoPage /> },
   { name: 'Mis Tareas', path: '/panel/tareas', element: <TareasPage /> },
-  { name: 'Evaluación de Desempeño', path: '/panel/desempeno', element: <DesempenoPage /> },
+  { name: 'Desempeño', path: '/panel/desempeno', element: <DesempenoPage /> },
   { name: 'Evaluación', path: '/panel/desempeno/:evaluacionId', element: <EvaluacionDesempenoPage /> },
   { name: 'Indicadores', path: '/panel/indicadores', element: <IndicadoresPage /> },
   { name: 'Indicador', path: '/panel/indicadores/:indicadorId', element: <IndicadorPage /> },

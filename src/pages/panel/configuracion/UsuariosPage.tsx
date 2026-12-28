@@ -329,7 +329,7 @@ export default function UsuariosPage() {
                   <div className="space-y-1">
                     <Label htmlFor="gestiona-desempeno">Talento Humano</Label>
                     <p className="text-xs text-muted-foreground">
-                      Administra la Evaluación de Desempeño y ve los resultados de todo el personal.
+                      Administra el módulo Desempeño y ve los resultados de todo el personal.
                     </p>
                   </div>
                 </div>

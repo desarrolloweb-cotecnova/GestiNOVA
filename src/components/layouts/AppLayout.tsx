@@ -37,14 +37,14 @@ const navItems: NavItem[] = [
   // Visible para todos: los colaboradores registran allí los avances de sus tareas.
   { label: 'Planes Operativos', path: '/panel/planes-operativos', icon: CalendarCheck },
   { label: 'Mis Tareas', path: '/panel/tareas', icon: ClipboardList },
-  // Visible para todos: cada quien ve solo lo que RLS le permite (00014).
-  { label: 'Evaluación de Desempeño', path: '/panel/desempeno', icon: Award },
-  // Visible para todos: consulta general; registra el responsable de cada indicador.
-  { label: 'Indicadores', path: '/panel/indicadores', icon: Gauge },
   {
     label: 'Seguimiento', path: '/panel/seguimiento', icon: ListChecks,
     roles: ['rector', 'admin'],
   },
+  // Visible para todos: cada quien ve solo lo que RLS le permite (00014).
+  { label: 'Desempeño', path: '/panel/desempeno', icon: Award },
+  // Visible para todos: consulta general; registra el responsable de cada indicador.
+  { label: 'Indicadores', path: '/panel/indicadores', icon: Gauge },
   {
     label: 'Reportes', path: '/panel/reportes', icon: BarChart3,
     roles: ['rector', 'admin', 'admin_di', 'lider'],
@@ -65,7 +65,7 @@ const PAGE_TITLES: [string, string][] = [
   ['/panel/mapa-procesos', 'Mapa de Procesos'],
   ['/panel/planeacion', 'Planes de Acción'],
   ['/panel/planes-operativos', 'Planes Operativos'],
-  ['/panel/desempeno', 'Evaluación de Desempeño'],
+  ['/panel/desempeno', 'Desempeño'],
   ['/panel/indicadores', 'Indicadores'],
   ['/panel/seguimiento', 'Seguimiento'],
   ['/panel/reportes', 'Reportes de Desarrollo Institucional'],
