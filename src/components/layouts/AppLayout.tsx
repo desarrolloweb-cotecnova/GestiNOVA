@@ -5,6 +5,7 @@ import {
   Network, Settings, ShieldCheck, Target, User,
 } from 'lucide-react';
 import { SessionExpiryNotice } from '@/components/common/SessionExpiryNotice';
+import { AyudaPagina } from '@/components/common/AyudaPagina';
 import { NotificacionesBell } from '@/components/common/NotificacionesBell';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
@@ -230,6 +231,7 @@ export function AppLayout() {
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
+                <AyudaPagina pathname={location.pathname} titulo={getPageTitle(location.pathname)} />
                 <NotificacionesBell />
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
