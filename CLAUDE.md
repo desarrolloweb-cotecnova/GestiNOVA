@@ -76,10 +76,10 @@ src/
 │   ├── layouts/AppLayout.tsx       # Layout del panel: menú por rol, MfaGuard, cuenta pendiente
 │   ├── auth/                       # MfaGuard, MfaEnrollCard, MfaVerifyCard, AuthenticatorApps
 │   ├── di/                         # TareasTable, RegistroAvanceDialog, GanttChart, SelectorMeses; planes-operativos/, desempeno/ e indicadores/ (componentes de cada módulo)
-│   ├── common/                     # NotificacionesBell (realtime), SessionExpiryNotice, PageMeta
+│   ├── common/                     # AyudaPagina (botón de ayuda del encabezado), NotificacionesBell (realtime), SessionExpiryNotice, PageMeta
 │   └── RoleGuard.tsx               # Protección de secciones por rol (UX)
 ├── hooks/                          # use-session-expiry, use-debounce, use-mobile, use-toast
-├── lib/                            # desempeno y desempenoPdf (evaluación de desempeño), indicadores (fórmulas, periodos, semáforo) e indicadoresArchivo (Excel/CSV), mfa, session-policy (8 h), dateUtils, assets (logos), utils
+├── lib/                            # ayuda (textos de ayuda por ruta y rol), desempeno y desempenoPdf (evaluación de desempeño), indicadores (fórmulas, periodos, semáforo) e indicadoresArchivo (Excel/CSV), mfa, session-policy (8 h), dateUtils, assets (logos), utils
 ├── pages/                          # LoginPage, AuthCallbackPage, CuentaPendientePage, NotFound
 ├── pages/panel/                    # Dashboard, Tareas, MapaProcesos, Planeacion, PlanesOperativos, PlanOperativo, Desempeno, EvaluacionDesempeno, Indicadores, Indicador, Seguimiento,
 │                                   # Reportes, Perfil, Seguridad
@@ -95,6 +95,7 @@ api/keepalive.js  # Función de Vercel (Vercel Cron) que llama a rpc/keepalive
 .github/workflows/supabase-keepalive.yml  # Respaldo del keepalive cada 2 días
 docs/
 ├── DESEMPENO.md         # Recorrido del módulo Desempeño con pantallazos (img/desempeno/, datos ficticios)
+├── manuales/            # Manuales de usuario por módulo (Word y PDF): Desempeño (Talento Humano) e Indicadores (Calidad)
 ├── MIGRACION.md         # Puesta en marcha paso a paso (Supabase, Google, Vercel, keepalive)
 └── REVISION_CODIGO.md   # Hallazgos de la revisión del código de Medo.dev y cómo se corrigieron
 public/           # Logo oficial (Logo_GestiNOVA_Color.svg), logosímbolo (Logosimbolo_GestiNOVA_Color.svg), iconos (favicon.svg/.ico, apple-touch-icon.png), _Verde.svg PROVISIONAL e imágenes
@@ -226,6 +227,8 @@ aplicarse una sola vez sobre una base vacía.
 - Nuevas páginas: crear en `src/pages/panel/`, registrar en `src/routes.tsx`
   con `lazy()`, añadir al arreglo `navItems` de `AppLayout.tsx` con sus `roles` y,
   si aplica, envolver en `RoleGuard` (como las de Configuración).
+- **Ayuda**: cada página del panel tiene su texto en `src/lib/ayuda.ts` (botón del encabezado). Al crear una página o
+  cambiar lo que se puede hacer en ella, actualizarlo; si es de Desempeño o Indicadores, también su manual.
 - Roles en el frontend: usar las constantes de `src/types/types.ts`
   (`FULL_ACCESS_ROLES`, `PLANNER_ROLES`, `CONFIG_ROLES`) y los booleanos del
   `AuthContext` (`isFullAccess`, `isPlanner`, `canConfigure`).

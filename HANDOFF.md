@@ -10,6 +10,8 @@ medidas con un plan operativo); ver §1, §2, §3 y §5.4. Se añadió también 
 **Actualización 26 de diciembre de 2026:** módulo **Indicadores** (`00015`), que reemplaza a SIMEG; la
 migración está aplicada en Supabase desde el 28 de diciembre. Ese día se rediseñó con las premisas de Rectoría: sin pestañas,
 administrado por Gestión de Calidad, asignación en bloque y periodos «No aplica».
+**Actualización 31 de diciembre de 2026:** botón de ayuda en el encabezado de todas las páginas (`src/lib/ayuda.ts`) y
+versión 1 de los manuales de usuario de Desempeño e Indicadores (`docs/manuales/`).
 
 Arquitectura, comandos, esquema, roles y RLS: ver **[CLAUDE.md](CLAUDE.md)**.
 Guía de puesta en marcha paso a paso: **[docs/MIGRACION.md](docs/MIGRACION.md)**.
@@ -52,6 +54,7 @@ T1–T21) se ejecutan con el resultado esperado sobre PostgreSQL 16 local.
 | Configuración → Monitoreo Supabase | `/panel/configuracion/monitoreo` | ✅ Código listo |
 | Mi Perfil | `/panel/perfil` | ✅ Código listo |
 | Notificaciones en la app (campana realtime + alerta diaria pg_cron) | (global) | ✅ Código listo — ⏳ pg_cron por activar |
+| Ayuda de la página (según ruta y rol) | (global) | ✅ Código listo y probado en local |
 | Keepalive (Vercel Cron + GitHub Actions) | `/api/keepalive` | ⚠️ Falla: faltan los secrets en GitHub (§5) |
 
 **Ningún módulo se ha probado aún con el Supabase real** (Google + TOTP + RLS
@@ -124,6 +127,11 @@ con datos reales): es el siguiente hito.
 - [ ] Resolver con Calidad las dudas del libro de revisión (metas, sentidos y datos por confirmar).
 - [ ] Comparar los resultados cargados con SIMEG y luego cerrar los semestres históricos.
 - [ ] Valorar un recordatorio automático de los periodos sin registrar.
+
+### Manuales de usuario (`docs/manuales/`, versión 1)
+- [ ] Talento Humano y Gestión de Calidad: completar en el Word lo resaltado en amarillo (canales de atención y
+      procedimiento) y volver a exportar el PDF.
+- [ ] Valorar un enlace al manual desde el botón de ayuda, cuando se decida dónde publicarlo.
 
 ### Código / deuda técnica
 - [ ] `xlsx` 0.18.5 (la última en npm) tiene vulnerabilidades conocidas al **leer** archivos manipulados
